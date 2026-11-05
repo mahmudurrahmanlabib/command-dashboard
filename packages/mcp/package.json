@@ -1,0 +1,26 @@
+{
+  "name": "@command/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Command's MCP server: tools AI assistants use to read and propose changes to Command. Thin adapter over @command/core.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "e2e": "tsx --env-file-if-exists=../../.env scripts/e2e-oauth.ts"
+  },
+  "dependencies": {
+    "@command/core": "workspace:*",
+    "@command/db": "workspace:*",
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "24.19.2",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3"
+  }
+}

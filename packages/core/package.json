@@ -1,0 +1,28 @@
+{
+  "name": "@command/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Command's domain services: authorization, catalog, dashboards, change sets, rules. Framework-agnostic; the web app, REST API and MCP server all call this.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./scopes": "./src/scopes.ts",
+    "./layout": "./src/layout.ts",
+    "./widgets": "./src/widgets.ts",
+    "./operations": "./src/changesets/operations.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@command/db": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}

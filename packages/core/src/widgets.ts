@@ -1,0 +1,150 @@
+/**
+ * Widget registry (PRD 7.7). Every widget declares its config schema,
+ * resource requirements, size constraints and a description that AI clients
+ * read through `get_widget_types`. Widgets never execute arbitrary HTML or
+ * code. Markdown renders as escaped text.
+ */
+import { z } from "zod";
+
+export const RESOURCE_TYPES = [
+  "application",
+  "domain",
+  "server",
+  "container",
+  "repository",
+  "monitor",
+  "url",
+  "service",
+  "custom",
+] as const;
+export type ResourceType = (typeof RESOURCE_TYPES)[number];
+
+type Size = { w: number; h: number };
+
+export type WidgetDefinition = {
+  type: string;
+  title: string;
+  description: string;
+  /** Whether the widget points at a single resource via `resourceId`. */
+  resource: { required: boolean; types?: readonly ResourceType[] } | null;
+  config: z.ZodType<Record<string, unknown>>;
+  /** IDs inside config that must refer to the dashboard's own organization. */
+  referencedIds: (config: Record<string, unknown>) => { productIds: string[]; resourceIds: string[] };
+  defaultSize: Size;
+  minSize: Size;
+  maxSize: Size;
+};
+
+const none = () => ({ productIds: [], resourceIds: [] });
+
+const definitions: WidgetDefinition[] = [
+  {
+    type: "app-link",
+    title: "Application shortcut",
+    description: "A large tile that opens one resource's URL. Best for applications and services people launch every day.",
+    resource: { required: true },
+    config: z.object({ label: z.string().max(80).optional() }).strict(),
+    referencedIds: none,
+    defaultSize: { w: 3, h: 2 },
+    minSize: { w: 2, h: 2 },
+    maxSize: { w: 6, h: 4 },
+  },
+  {
+    type: "link-group",
+    title: "Link group",
+    description: "A titled list of several resources, e.g. 'Support tools'. Each entry opens its URL.",
+    resource: null,
+    config: z
+      .object({
+        resourceIds: z.array(z.string().startsWith("res_")).min(1).max(20),
+      })
+      .strict(),
+    referencedIds: (c) => ({ productIds: [], resourceIds: (c.resourceIds as string[]) ?? [] }),
+    defaultSize: { w: 4, h: 3 },
+    minSize: { w: 2, h: 2 },
+    maxSize: { w: 12, h: 8 },
+  },
+  {
+    type: "resource-list",
+    title: "Resource list",
+    description:
+      "A live list of the organization's resources, optionally filtered by product and type, e.g. all domains of AtlasAgents. Updates automatically as connectors sync.",
+    resource: null,
+    config: z
+      .object({
+        productId: z.string().startsWith("prd_").optional(),
+        resourceType: z.enum(RESOURCE_TYPES).optional(),
+        limit: z.number().int().min(1).max(50).default(10),
+      })
+      .strict(),
+    referencedIds: (c) => ({ productIds: c.productId ? [c.productId as string] : [], resourceIds: [] }),
+    defaultSize: { w: 4, h: 4 },
+    minSize: { w: 3, h: 2 },
+    maxSize: { w: 12, h: 12 },
+  },
+  {
+    type: "product-summary",
+    title: "Product summary",
+    description: "A product's resource counts by type, with links to its product page.",
+    resource: null,
+    config: z.object({ productId: z.string().startsWith("prd_") }).strict(),
+    referencedIds: (c) => ({ productIds: [c.productId as string], resourceIds: [] }),
+    defaultSize: { w: 4, h: 3 },
+    minSize: { w: 3, h: 2 },
+    maxSize: { w: 8, h: 6 },
+  },
+  {
+    type: "markdown",
+    title: "Text",
+    description: "Plain text notes. Line breaks are kept and HTML is not rendered.",
+    resource: null,
+    config: z.object({ text: z.string().max(4000) }).strict(),
+    referencedIds: none,
+    defaultSize: { w: 4, h: 2 },
+    minSize: { w: 2, h: 1 },
+    maxSize: { w: 12, h: 12 },
+  },
+  {
+    type: "clock",
+    title: "Clock",
+    description: "Current time and date, optionally in a given IANA time zone such as 'Asia/Dhaka'.",
+    resource: null,
+    config: z
+      .object({
+        timeZone: z
+          .string()
+          .max(64)
+          .refine((tz) => {
+            try {
+              new Intl.DateTimeFormat("en", { timeZone: tz });
+              return true;
+            } catch {
+              return false;
+            }
+          }, "Unknown time zone")
+          .optional(),
+      })
+      .strict(),
+    referencedIds: none,
+    defaultSize: { w: 2, h: 2 },
+    minSize: { w: 2, h: 1 },
+    maxSize: { w: 4, h: 3 },
+  },
+];
+
+export const WIDGETS: ReadonlyMap<string, WidgetDefinition> = new Map(definitions.map((d) => [d.type, d]));
+export const WIDGET_TYPES = definitions.map((d) => d.type) as [string, ...string[]];
+
+/** Public description for AI clients and the widget picker. */
+export function describeWidgetTypes() {
+  return definitions.map((d) => ({
+    type: d.type,
+    title: d.title,
+    description: d.description,
+    needsResourceId: d.resource?.required ?? false,
+    config: z.toJSONSchema(d.config, { io: "input" }),
+    defaultSize: d.defaultSize,
+    minSize: d.minSize,
+    maxSize: d.maxSize,
+  }));
+}

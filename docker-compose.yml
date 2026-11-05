@@ -1,0 +1,54 @@
+# Command: self-hosted, AI-native dashboard.
+#
+#   cp .env.example .env    # then set BETTER_AUTH_SECRET and COMMAND_ENCRYPTION_KEY
+#   docker compose up -d    # open http://localhost:3000 and follow the setup wizard
+#
+# To let Claude.ai or ChatGPT reach your MCP endpoint, add the tunnel profile.
+# See docs/deploy.md.
+name: command
+
+services:
+  db:
+    image: postgres:17-alpine3.22
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: command
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-command}
+      POSTGRES_DB: command
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U command -d command"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    image: command:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://command:${POSTGRES_PASSWORD:-command}@db:5432/command
+    ports:
+      - "${COMMAND_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Optional: a Cloudflare Tunnel so remote AI clients can reach /api/mcp without opening ports.
+  #   Named tunnel (stable URL): set CLOUDFLARE_TUNNEL_TOKEN in .env, point the tunnel at http://web:3000
+  #   docker compose --profile tunnel up -d
+  tunnel:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:2026.10.7
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      # Set CLOUDFLARE_TUNNEL_TOKEN in .env. cloudflared exits with an error if it is empty.
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - web
+
+volumes:
+  db-data:

@@ -1,0 +1,20 @@
+{
+  "name": "command",
+  "private": true,
+  "description": "Command: an open-source, self-hosted, AI-native dashboard for multiple organizations",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @command/web dev",
+    "build": "pnpm --filter @command/web build",
+    "start": "pnpm --filter @command/web start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r --if-present test",
+    "db:generate": "pnpm --filter @command/db generate",
+    "db:migrate": "pnpm --filter @command/db migrate",
+    "db:seed:demo": "pnpm --filter @command/web seed:demo",
+    "auth:generate": "pnpm --filter @command/web auth:generate"
+  }
+}

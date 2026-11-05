@@ -1,0 +1,29 @@
+import { customAlphabet } from "nanoid";
+
+const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
+const random = customAlphabet(alphabet, 16);
+
+/**
+ * Prefixed, immutable identifiers. The prefix makes IDs self-describing for
+ * humans and AI clients ("res_…" is a resource, "dsh_…" a dashboard), which
+ * cuts down on cross-type mix-ups in tool calls.
+ */
+export const ID_PREFIXES = {
+  workspace: "wsp",
+  product: "prd",
+  resource: "res",
+  connection: "con",
+  dashboard: "dsh",
+  dashboardVersion: "dsv",
+  section: "sec",
+  widget: "wid",
+  changeSet: "chg",
+  rule: "rul",
+  audit: "aud",
+} as const;
+
+export type IdKind = keyof typeof ID_PREFIXES;
+
+export function newId(kind: IdKind): string {
+  return `${ID_PREFIXES[kind]}_${random()}`;
+}
