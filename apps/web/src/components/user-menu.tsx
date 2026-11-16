@@ -12,14 +12,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 
-export function UserMenu({ user }: { user: { name: string; email: string; isInstanceAdmin: boolean } }) {
+export function UserMenu({ user, compact = false }: { user: { name: string; email: string; isInstanceAdmin: boolean }; compact?: boolean }) {
   const router = useRouter();
   const { setTheme } = useTheme();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-sidebar-accent">
+      <DropdownMenuTrigger aria-label={compact ? `Account: ${user.name}` : undefined} className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-sidebar-accent">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium">{user.name.slice(0, 1).toUpperCase()}</span>
-        <span className="min-w-0">
+        <span className={compact ? "sr-only" : "min-w-0"}>
           <span className="block truncate text-sm font-medium">{user.name}</span>
           <span className="block truncate text-xs text-muted-foreground">{user.isInstanceAdmin ? "Instance admin" : user.email}</span>
         </span>

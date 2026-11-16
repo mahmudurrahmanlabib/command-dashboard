@@ -139,18 +139,59 @@
   --brand-soft: oklch(0.96 0.03 264);
   --success: oklch(0.6 0.15 155);
   --warning: oklch(0.72 0.16 70);
+  /* Health palette (charts, status). Each has a soft fill for icon tiles and pills. */
+  --orange: oklch(0.7 0.18 50);
+  --orange-soft: oklch(0.96 0.04 60);
+  --green: oklch(0.65 0.17 150);
+  --green-soft: oklch(0.96 0.04 150);
+  --amber: oklch(0.82 0.16 85);
+  --amber-soft: oklch(0.97 0.05 95);
+  --red: oklch(0.6 0.21 27);
+  --red-soft: oklch(0.96 0.03 20);
+  --teal: oklch(0.65 0.11 190);
+  --teal-soft: oklch(0.96 0.03 190);
+  --chart-1: var(--orange);
+  --chart-2: var(--green);
+  --chart-3: var(--amber);
+  --chart-4: var(--red);
+  --chart-5: var(--teal);
 }
 .dark {
   --brand: oklch(0.7 0.16 264);
   --brand-soft: oklch(0.28 0.06 264);
   --success: oklch(0.72 0.14 155);
   --warning: oklch(0.8 0.14 75);
+  --orange: oklch(0.75 0.16 55);
+  --orange-soft: oklch(0.3 0.06 55);
+  --green: oklch(0.74 0.16 150);
+  --green-soft: oklch(0.29 0.06 150);
+  --amber: oklch(0.84 0.14 88);
+  --amber-soft: oklch(0.31 0.06 88);
+  --red: oklch(0.7 0.18 25);
+  --red-soft: oklch(0.3 0.07 25);
+  --teal: oklch(0.74 0.1 190);
+  --teal-soft: oklch(0.29 0.04 190);
+  --chart-1: var(--orange);
+  --chart-2: var(--green);
+  --chart-3: var(--amber);
+  --chart-4: var(--red);
+  --chart-5: var(--teal);
 }
 @theme inline {
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-orange: var(--orange);
+  --color-orange-soft: var(--orange-soft);
+  --color-green: var(--green);
+  --color-green-soft: var(--green-soft);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-red: var(--red);
+  --color-red-soft: var(--red-soft);
+  --color-teal: var(--teal);
+  --color-teal-soft: var(--teal-soft);
 }
 
 .react-grid-item.react-grid-placeholder {

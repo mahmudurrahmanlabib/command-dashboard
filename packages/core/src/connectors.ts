@@ -26,7 +26,16 @@ export type DiscoveredResource = {
   description?: string;
   /** Provider facts, namespaced by provider, e.g. { docker: { host, labels } }. */
   metadata: Record<string, unknown>;
+  /** When it lapses, if the provider knows: a domain's registration expiry, a certificate's notAfter. */
+  expiresAt?: Date;
+  /** Where it runs. Falls back to the connection's `config.hosting` from command.yaml. */
+  hosting?: { provider?: string; region?: string };
 };
+
+function connectionHosting(config: unknown): { provider?: string; region?: string } {
+  const h = (config as { hosting?: { provider?: unknown; region?: unknown } } | null)?.hosting;
+  return { provider: typeof h?.provider === "string" ? h.provider : undefined, region: typeof h?.region === "string" ? h.region : undefined };
+}
 
 export interface Connector<Config = unknown, Secret = unknown> {
   provider: "docker" | "cloudflare";
@@ -103,6 +112,7 @@ export async function syncConnection(db: Database, connectionId: string, discove
       : [];
     const byExternal = new Map(existing.map((e) => [e.externalId!, e]));
     const result: SyncResult = { created: 0, updated: 0, missing: 0, restored: 0, assignedByRules: 0 };
+    const fallbackHosting = connectionHosting(conn.config);
 
     for (const [externalId, d] of seen) {
       const facts = {
@@ -111,6 +121,9 @@ export async function syncConnection(db: Database, connectionId: string, discove
         url: cleanUrl(d.url) ?? null,
         description: cleanText(d.description) ?? null,
         metadata: (cleanMetadata(d.metadata) as Record<string, unknown>) ?? {},
+        expiresAt: d.expiresAt && !Number.isNaN(d.expiresAt.getTime()) ? d.expiresAt : null,
+        hostingProvider: cleanText(d.hosting?.provider ?? fallbackHosting.provider, 80) ?? null,
+        hostingRegion: cleanText(d.hosting?.region ?? fallbackHosting.region, 80) ?? null,
         lastSyncedAt: now,
         status: "active" as const,
         updatedAt: now,

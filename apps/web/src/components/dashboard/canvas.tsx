@@ -1,12 +1,14 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout as RglLayout } from "react-grid-layout";
-import { CheckIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import Link from "next/link";
+import { CheckIcon, ChevronDownIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { Layout, LayoutInput, ResourceRow, Section, Widget, WidgetData } from "@command/core";
 import { saveLayoutAction } from "@/app/actions";
-import { WidgetBody, widgetTitle } from "@/components/dashboard/widgets";
+import { WidgetBody, sectionSummary, widgetTitle } from "@/components/dashboard/widgets";
+import { LogoButton } from "@/components/logo-editor";
 import { TYPE_LABEL } from "@/components/resource-bits";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,10 +18,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
+const HEALTH_TYPES = new Set(["uptime", "issues", "domain-expiry", "hosting"]);
+
 type WidgetDef = { type: string; title: string; description: string; needsResourceId: boolean; defaultSize: { w: number; h: number }; minSize: { w: number; h: number }; maxSize: { w: number; h: number } };
 
 type Props = {
   dashboard: { id: string; title: string; revision: number };
+  org: { id: string; name: string; logo: string | null; canEditLogo: boolean };
+  iconSearch: boolean;
   layout: Layout;
   data: WidgetData;
   canEdit: boolean;
@@ -50,6 +56,27 @@ export function DashboardCanvas(props: Props) {
   }, [props.data, props.orgResources]);
 
   const singleColumn = mounted && width < 640;
+
+  // Collapsed sections are a per-viewer preference, kept in this browser.
+  const storageKey = `command:dashboard:${props.dashboard.id}:collapsed`;
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    try {
+      setCollapsed(JSON.parse(localStorage.getItem(storageKey) ?? "{}") as Record<string, boolean>);
+    } catch {
+      /* storage unavailable: everything stays expanded */
+    }
+  }, [storageKey]);
+  const toggleSection = (id: string) =>
+    setCollapsed((c) => {
+      const next = { ...c, [id]: !c[id] };
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
 
   const updateSectionPositions = (sectionId: string, rgl: RglLayout) => {
     setDraft((d) => ({
@@ -93,11 +120,19 @@ export function DashboardCanvas(props: Props) {
   return (
     <div className="grid gap-6" ref={containerRef}>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        {editing ? (
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} className="h-10 max-w-md text-xl font-semibold" aria-label="Dashboard title" />
-        ) : (
-          <h1 className="text-2xl font-semibold tracking-tight">{props.dashboard.title}</h1>
-        )}
+        <div className="flex min-w-0 items-center gap-4">
+          <LogoButton target={{ kind: "organization", id: props.org.id }} name={props.org.name} logo={props.org.logo} canEdit={props.org.canEditLogo} iconSearch={props.iconSearch} size={52} />
+          <div className="grid min-w-0 gap-0.5">
+            <h1 className="truncate text-2xl font-semibold tracking-tight">
+              <Link href={`/o/${props.org.id}`} className="hover:underline">{props.org.name}</Link>
+            </h1>
+            {editing ? (
+              <Input value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 max-w-xs text-sm" aria-label="Dashboard title" />
+            ) : (
+              <p className="truncate text-sm text-muted-foreground">{props.dashboard.title} · {sections.length} section{sections.length === 1 ? "" : "s"}</p>
+            )}
+          </div>
+        </div>
         {props.canEdit && (
           <div className="flex gap-2">
             {editing ? (
@@ -132,7 +167,19 @@ export function DashboardCanvas(props: Props) {
                   className="h-8 max-w-xs text-sm font-medium"
                 />
               ) : (
-                <h2 id={`h-${section.id}`} className="text-sm font-medium text-muted-foreground">{section.title}</h2>
+                <>
+                  <h2 id={`h-${section.id}`} className="text-sm font-medium text-muted-foreground">{section.title}</h2>
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(section.id)}
+                    aria-expanded={!collapsed[section.id]}
+                    aria-controls={`body-${section.id}`}
+                    aria-label={`${collapsed[section.id] ? "Expand" : "Collapse"} ${section.title}`}
+                    className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    <ChevronDownIcon className={cn("size-4 transition-transform", collapsed[section.id] && "-rotate-90")} />
+                  </button>
+                </>
               )}
               {editing && (
                 <div className="ml-auto flex gap-1">
@@ -148,7 +195,14 @@ export function DashboardCanvas(props: Props) {
                 </div>
               )}
             </div>
-            {singleColumn || !mounted ? (
+            <div id={`body-${section.id}`}>
+            {!editing && collapsed[section.id] ? (
+              <div className="flex flex-wrap gap-2">
+                {sectionSummary(widgets, data).map((c) => (
+                  <span key={c.label} className={cn("inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium", c.className)}>{c.label}</span>
+                ))}
+              </div>
+            ) : singleColumn || !mounted ? (
               <div className="grid gap-3">
                 {[...widgets].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x).map((w) => (
                   <WidgetCard key={w.id} widget={w} data={data} editing={editing} sections={sections} setDraft={setDraft} className="min-h-24" />
@@ -174,6 +228,7 @@ export function DashboardCanvas(props: Props) {
                 ))}
               </ReactGridLayout>
             )}
+            </div>
             {editing && widgets.length === 0 && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Empty section. Add a widget.</p>}
           </section>
         );
@@ -292,7 +347,7 @@ function AddWidgetDialog({
       case "markdown":
         return { type, config: { text } };
       default:
-        return { type, config: {} };
+        return { type, config: HEALTH_TYPES.has(type) && productId ? { productId } : {} };
     }
   };
   const widget = build();
@@ -330,13 +385,13 @@ function AddWidgetDialog({
               ))}
             </fieldset>
           )}
-          {(type === "resource-list" || type === "product-summary") && (
+          {(type === "resource-list" || type === "product-summary" || HEALTH_TYPES.has(type)) && (
             <div className="grid gap-2">
               <Label>Product</Label>
               <Select value={productId || "all"} onValueChange={(v) => setProductId(v === "all" ? "" : v)}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {type === "resource-list" && <SelectItem value="all">All products</SelectItem>}
+                  {type !== "product-summary" && <SelectItem value="all">All products</SelectItem>}
                   {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                 </SelectContent>
               </Select>

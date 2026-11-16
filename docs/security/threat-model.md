@@ -36,10 +36,24 @@ Every arrow into `core` goes through `AuthContext`. That is the single enforceme
 | T9 | **XSS via provider data (T)** | React escapes all output. Markdown widgets render as plain text. Links get `safeHref` (http and https only). CSP: `default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`. Sync strips control characters and URLs that aren't http(s). | sync test |
 | T10 | **SSRF via user-supplied URLs (I)** | Phase 0 never fetches resource URLs server-side. There are no URL previews or status checks yet. **Open:** the P1 status-check integration must use the same resolve-once, block-private-ranges fetcher as CIMD. | n/a |
 | T11 | **DNS rebinding against the local MCP endpoint (S)** | Host-header allow-list in front of `/api/mcp`. | manual |
-| T12 | **Brute force or abuse (D)** | Better Auth rate limit (120 requests/min per IP, stricter on sensitive endpoints), invitation-only registration, password minimum of 10 characters. | observed during testing |
+| T12 | **Brute force or abuse (D)** | Better Auth rate limit (120 requests/min per IP; 10/min on username sign-in and 2FA verification), no registration at all (accounts exist only in command.yaml), password minimum of 10 characters, optional or required TOTP two-factor. | tested (2026-11-16) |
 | T13 | **Repudiation of AI actions (R)** | An audit event for every proposal, approval, rejection and applied operation, recording the user id, the AI client id, the channel and the change-set id. | "records AI-originated writes" |
 | T14 | **Over-sharing with AI providers (I)** | Per-org AI access (`off`, `read`, `read_write`). When it's off, the org is invisible over MCP. Tools return ids, names and facts only, never secrets. | "respects per-organization AI access" |
 | T15 | **Exposing the whole dashboard to reach remote MCP (I)** | **Open.** In Phase 0 a tunnel exposes the whole app (still behind login). See ADR-0004 for the MCP-only exposure plan. | — |
+
+## command.yaml (ADR-0007)
+
+- **What it holds:** usernames, password hashes (or `${ENV}` references), roles, and `${ENV}` references to provider secrets. It's git-ignored by default and mounted read-only in Docker. Treat it like `.env`.
+- **Who can change access:** only someone who can edit the file and restart Command (or run `pnpm command apply`). Endpoints that could change identity at runtime (sign-up, email sign-in, password/email changes, organization and member management, admin user changes) are rejected in a Better Auth `before` hook. Tested.
+- **Removal is immediate on apply:** removed or disabled people are banned and their sessions deleted. A changed password deletes that person's sessions.
+- **Fail safe:** an invalid file is not applied; the last good state stays and the login page shows a warning, so a typo can't lock everyone out or open access.
+- **Residual risk:** plain `password:` values read from the environment are hashed at apply time, but the plaintext sits in the environment. Prefer `password_hash`. Lost 2FA devices are reset by the operator in the database (deploy.md).
+
+## Uploaded logos (ADR-0009)
+
+- **Stored XSS through images:** the type is sniffed from the bytes (PNG, JPEG, WebP, SVG only; up to 1 MB). SVGs with scripts, event handlers, `javascript:` URLs or embedded documents are rejected. `/api/media/<id>` serves with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`, `nosniff`, `X-Frame-Options: DENY`; the app-wide CSP is deliberately not applied to that path so the stricter one wins. Tested.
+- **Tenant isolation:** an image is served only to signed-in people who can read its organization; anyone else gets 404. Tested.
+- **Outbound requests:** the dashboard-icons picker makes the server fetch `cdn.jsdelivr.net` (fixed host, names validated against the catalog, 1 MB cap, no redirects). `COMMAND_ICON_SEARCH=false` turns it off.
 
 ## Known gaps (tracked for Phase 1 and 2)
 

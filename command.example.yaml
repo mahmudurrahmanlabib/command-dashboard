@@ -1,0 +1,69 @@
+# command.yaml: who can use this Command instance, which organizations exist,
+# and which provider accounts it connects to.
+#
+# Copy this file to command.yaml, edit it, and restart Command. There is no
+# sign-up, invitation or "create organization" screen: this file is the source
+# of truth for people and access. Products, resources, dashboards and rules are
+# organized in the app (by people, or by your AI through change sets).
+#
+# Any value can read an environment variable: ${NAME}. Keep secrets in the
+# environment (or a secrets manager) rather than in this file. Inside { }
+# on one line, quote it: { token: "${NAME}" }.
+#
+# Check the file without starting the app:   pnpm command check
+# Create a password hash:                    pnpm command hash-password
+
+version: 1
+
+users:
+  - username: mahmud               # sign-in name: lowercase letters, digits, . _ -
+    name: Mahmudur Rahman
+    email: you@example.com         # optional
+    # Preferred: a hash from `pnpm command hash-password`. The plain password never touches disk.
+    password_hash: "paste-the-hash-here"
+    instance_admin: true           # manages connections, sees the Unassigned inbox
+    two_factor: required           # optional (default) | required: must set up an authenticator app
+
+  - username: rafi
+    name: Rafi Ahmed
+    # Alternative: a plain password from the environment, hashed when the file is applied.
+    password: ${RAFI_PASSWORD}
+    two_factor: optional
+    # disabled: true               # blocks sign-in but keeps the account and its history
+
+organizations:
+  - slug: wedevs                   # stable id. Renaming the slug creates a new organization.
+    name: weDevs
+    ai_access: read_write          # off | read | read_write (read and propose changes)
+    members:                       # username: owner | admin | editor | member | viewer
+      mahmud: owner
+      rafi: editor
+
+  - slug: sovereignml
+    name: SovereignML
+    ai_access: read
+    members:
+      mahmud: owner
+
+# Provider accounts. Resources they discover land in Unassigned until a rule,
+# a person or your AI places them in an organization.
+connections:
+  - id: cloudflare-main            # stable id
+    provider: cloudflare
+    name: Cloudflare (all zones)
+    # organization: wedevs         # leave out for a shared account that feeds several organizations
+    config:
+      accountIds: ["your-cloudflare-account-id"]
+    credentials:
+      apiToken: ${CLOUDFLARE_API_TOKEN}   # Zone:Read and Registrar:Read are enough
+
+  - id: hetzner-docker-1
+    provider: docker
+    name: Docker on hetzner-1
+    config:
+      endpoint: tcp://10.0.0.5:2376
+      # Where this host runs. Its containers inherit it for the Hosting chart.
+      hosting: { provider: Hetzner, region: fsn1 }
+    credentials:
+      tlsCert: ${DOCKER_TLS_CERT}
+      tlsKey: ${DOCKER_TLS_KEY}

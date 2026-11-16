@@ -36,6 +36,7 @@ export type WidgetDefinition = {
 };
 
 const none = () => ({ productIds: [], resourceIds: [] });
+const productRef = (c: Record<string, unknown>) => ({ productIds: c.productId ? [c.productId as string] : [], resourceIds: [] });
 
 const definitions: WidgetDefinition[] = [
   {
@@ -130,7 +131,73 @@ const definitions: WidgetDefinition[] = [
     minSize: { w: 2, h: 1 },
     maxSize: { w: 4, h: 3 },
   },
+  {
+    type: "domain-expiry",
+    title: "Domain expiry",
+    description:
+      "Days until each domain's registration expires, soonest first, as colored bars. Optionally limited to one product. Use it on every organization overview: an expired domain takes everything behind it down.",
+    resource: null,
+    config: z
+      .object({
+        productId: z.string().startsWith("prd_").optional(),
+        limit: z.number().int().min(1).max(20).default(6),
+        warnDays: z.number().int().min(1).max(365).default(30),
+      })
+      .strict(),
+    referencedIds: productRef,
+    defaultSize: { w: 6, h: 6 },
+    minSize: { w: 3, h: 4 },
+    maxSize: { w: 12, h: 10 },
+  },
+  {
+    type: "uptime",
+    title: "Uptime",
+    description:
+      "Availability over the last 7, 30 or 90 days: the overall percentage, a daily line, and the monitored resources that are down or least reliable.",
+    resource: null,
+    config: z
+      .object({
+        productId: z.string().startsWith("prd_").optional(),
+        days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30),
+      })
+      .strict(),
+    referencedIds: productRef,
+    defaultSize: { w: 6, h: 6 },
+    minSize: { w: 3, h: 4 },
+    maxSize: { w: 12, h: 10 },
+  },
+  {
+    type: "issues",
+    title: "Concurrent issues",
+    description:
+      "Open incidents right now, how many were open at once over the last days, and the latest ones by severity. Incident titles come from providers and are shown as text.",
+    resource: null,
+    config: z
+      .object({
+        productId: z.string().startsWith("prd_").optional(),
+        days: z.number().int().min(1).max(30).default(7),
+      })
+      .strict(),
+    referencedIds: productRef,
+    defaultSize: { w: 6, h: 6 },
+    minSize: { w: 3, h: 4 },
+    maxSize: { w: 12, h: 10 },
+  },
+  {
+    type: "hosting",
+    title: "Hosting",
+    description: "Where the applications, servers and containers run, by hosting provider and region, as a donut chart.",
+    resource: null,
+    config: z.object({ productId: z.string().startsWith("prd_").optional() }).strict(),
+    referencedIds: productRef,
+    defaultSize: { w: 6, h: 6 },
+    minSize: { w: 3, h: 4 },
+    maxSize: { w: 12, h: 10 },
+  },
 ];
+
+/** Widget types whose data comes from the health read models (core/health). */
+export const HEALTH_WIDGET_TYPES = ["domain-expiry", "uptime", "issues", "hosting"] as const;
 
 export const WIDGETS: ReadonlyMap<string, WidgetDefinition> = new Map(definitions.map((d) => [d.type, d]));
 export const WIDGET_TYPES = definitions.map((d) => d.type) as [string, ...string[]];

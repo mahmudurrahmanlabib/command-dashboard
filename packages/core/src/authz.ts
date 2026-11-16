@@ -14,6 +14,7 @@ export type OrgRole = (typeof ORG_ROLES)[number];
 
 export type Permission =
   | "org:read"
+  | "org:update"
   | "dashboard:read"
   | "dashboard:write"
   | "resource:read"
@@ -26,6 +27,7 @@ export type Permission =
 const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
   owner: new Set<Permission>([
     "org:read",
+    "org:update",
     "dashboard:read",
     "dashboard:write",
     "resource:read",
@@ -37,6 +39,7 @@ const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
   ]),
   admin: new Set<Permission>([
     "org:read",
+    "org:update",
     "dashboard:read",
     "dashboard:write",
     "resource:read",
@@ -67,7 +70,7 @@ const PERMISSION_SCOPE: Partial<Record<Permission, McpScope>> = {
   "resource:read": "resource:read",
   "resource:organize": "resource:organize",
   "connection:read": "integration:metadata:read",
-  // connection:manage, member:manage and changeset:review are never available
+  // org:update, connection:manage, member:manage and changeset:review are never available
   // to AI clients. Approving a change set is human-only by design.
 };
 

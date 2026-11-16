@@ -6,6 +6,13 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["dev"],
       "port": 3000
+    },
+    {
+      "name": "command-web-3100",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "P=${PORT:-3100}; COMMAND_PUBLIC_URL=http://localhost:$P exec pnpm --filter @command/web exec next dev --port $P"],
+      "port": 3100,
+      "autoPort": true
     }
   ]
 }

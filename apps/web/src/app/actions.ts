@@ -5,7 +5,6 @@
  * duplicates permission logic.
  */
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   CommandError,
@@ -17,11 +16,12 @@ import {
   runRules,
   saveDashboardLayout,
   setAiAccess,
-  slugify,
+  setLogo,
+  type LogoTarget,
   type DashboardTemplate,
   type LayoutInput,
 } from "@command/core";
-import { auth } from "@/lib/auth";
+import { downloadIcon, iconSearchEnabled, searchIcons, type IconHit } from "@/lib/icon-search";
 import { requireContext } from "@/lib/session";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false, error: string };
@@ -36,20 +36,6 @@ async function attempt<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
     console.error(e);
     return { ok: false, error: "Something went wrong. Check the server logs." };
   }
-}
-
-export async function createOrganizationAction(name: string): Promise<ActionResult<{ id: string }>> {
-  return attempt(async () => {
-    const trimmed = name.trim();
-    if (!trimmed) throw new CommandError("invalid", "Give the organization a name");
-    const org = await auth.api.createOrganization({
-      body: { name: trimmed, slug: `${slugify(trimmed)}-${Math.random().toString(36).slice(2, 6)}` },
-      headers: await headers(),
-    });
-    if (!org) throw new CommandError("invalid", "Couldn't create the organization");
-    revalidatePath("/", "layout");
-    return { id: org.id };
-  });
 }
 
 export async function createProductAction(organizationId: string, name: string, description?: string) {
@@ -130,15 +116,59 @@ export async function runRulesAction() {
   });
 }
 
-export async function inviteMemberAction(organizationId: string, email: string, role: "admin" | "editor" | "member" | "viewer") {
+/* Logos ------------------------------------------------------------------- */
+
+function parseTarget(target: LogoTarget): LogoTarget {
+  if ((target.kind !== "organization" && target.kind !== "product") || typeof target.id !== "string") throw new CommandError("invalid", "Unknown logo target");
+  return { kind: target.kind, id: target.id };
+}
+
+export async function uploadLogoAction(target: LogoTarget, form: FormData) {
   return attempt(async () => {
-    const { ctx } = await requireContext();
-    ctx.assert("member:manage", organizationId);
-    const invitation = await auth.api.createInvitation({
-      body: { email: email.trim().toLowerCase(), role, organizationId },
-      headers: await headers(),
-    });
-    revalidatePath(`/o/${organizationId}`);
-    return { id: invitation.id };
+    const { ctx, db } = await requireContext();
+    const file = form.get("file");
+    if (!(file instanceof File)) throw new CommandError("invalid", "Choose an image first.");
+    if (file.size > 1_000_000) throw new CommandError("invalid", "Logos can be up to 1 MB.");
+    const result = await setLogo(db, ctx, parseTarget(target), { bytes: Buffer.from(await file.arrayBuffer()), source: "upload" });
+    revalidatePath("/", "layout");
+    return result;
+  });
+}
+
+export async function applyIconLogoAction(target: LogoTarget, iconName: string) {
+  return attempt(async () => {
+    if (!iconSearchEnabled()) throw new CommandError("forbidden", "Icon search is turned off on this instance.");
+    const { ctx, db } = await requireContext();
+    let bytes: Buffer;
+    try {
+      bytes = await downloadIcon(iconName);
+    } catch {
+      throw new CommandError("invalid", "Couldn't download that icon. Try again, or upload a file.");
+    }
+    const result = await setLogo(db, ctx, parseTarget(target), { bytes, source: `dashboard-icons:${iconName}` });
+    revalidatePath("/", "layout");
+    return result;
+  });
+}
+
+export async function removeLogoAction(target: LogoTarget) {
+  return attempt(async () => {
+    const { ctx, db } = await requireContext();
+    const result = await setLogo(db, ctx, parseTarget(target), null);
+    revalidatePath("/", "layout");
+    return result;
+  });
+}
+
+export async function searchIconsAction(query: string): Promise<ActionResult<IconHit[]>> {
+  return attempt(async () => {
+    await requireContext();
+    if (!iconSearchEnabled()) return [];
+    try {
+      return await searchIcons(String(query).slice(0, 60));
+    } catch (e) {
+      console.warn("[command] dashboard-icons search failed:", (e as Error).message);
+      throw new CommandError("invalid", "Couldn't reach dashboard-icons.");
+    }
   });
 }

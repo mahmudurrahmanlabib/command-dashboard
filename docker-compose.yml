@@ -1,7 +1,8 @@
 # Command: self-hosted, AI-native dashboard.
 #
-#   cp .env.example .env    # then set BETTER_AUTH_SECRET and COMMAND_ENCRYPTION_KEY
-#   docker compose up -d    # open http://localhost:3000 and follow the setup wizard
+#   cp .env.example .env                  # then set BETTER_AUTH_SECRET and COMMAND_ENCRYPTION_KEY
+#   cp command.example.yaml command.yaml  # declare your users, organizations and accounts
+#   docker compose up -d                  # open http://localhost:3000 and sign in
 #
 # To let Claude.ai or ChatGPT reach your MCP endpoint, add the tunnel profile.
 # See docs/deploy.md.
@@ -30,6 +31,15 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgres://command:${POSTGRES_PASSWORD:-command}@db:5432/command
+      COMMAND_CONFIG: /config/command.yaml
+    volumes:
+      # Users, organizations and accounts. Edit it, then `docker compose restart web`.
+      - type: bind
+        source: ./command.yaml
+        target: /config/command.yaml
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "${COMMAND_PORT:-3000}:3000"
     depends_on:

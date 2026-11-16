@@ -9,7 +9,8 @@
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
     "seed:demo": "tsx --env-file-if-exists=../../.env scripts/seed-demo.ts",
-    "auth:generate": "auth generate --config src/lib/auth-schema.config.ts --output ../../packages/db/src/schema/auth.ts --yes"
+    "auth:generate": "auth generate --config src/lib/auth-schema.config.ts --output ../../packages/db/src/schema/auth.ts --yes",
+    "command": "tsx --env-file-if-exists=../../.env scripts/command.ts"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.17",
@@ -22,6 +23,7 @@
     "better-auth": "1.7.17",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "cn": "^0.5.2",
     "drizzle-orm": "0.45.4",
     "lucide-react": "1.69.0",
     "next": "16.4.5",
@@ -30,10 +32,13 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-grid-layout": "2.3.0",
+    "react-qr-code": "2.2.0",
+    "recharts": "3.8.0",
     "server-only": "0.0.1",
     "shadcn": "^4.23.0",
     "sonner": "2.0.8",
     "tailwind-merge": "3.7.0",
+    "yaml": "2.9.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

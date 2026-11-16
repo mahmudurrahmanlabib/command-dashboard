@@ -9,6 +9,10 @@ const random = customAlphabet(alphabet, 16);
  * cuts down on cross-type mix-ups in tool calls.
  */
 export const ID_PREFIXES = {
+  user: "usr",
+  account: "acc",
+  organization: "org",
+  member: "mem",
   workspace: "wsp",
   product: "prd",
   resource: "res",
@@ -20,6 +24,9 @@ export const ID_PREFIXES = {
   changeSet: "chg",
   rule: "rul",
   audit: "aud",
+  uptimeCheck: "chk",
+  incident: "inc",
+  media: "med",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

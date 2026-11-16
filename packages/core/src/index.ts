@@ -14,3 +14,6 @@ export * from "./changesets/operations";
 export * from "./changesets/validate";
 export * from "./changesets/apply";
 export * from "./connectors";
+export * from "./config";
+export * from "./health";
+export * from "./logos";

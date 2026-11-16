@@ -9,10 +9,22 @@ git clone <this repo> command && cd command
 cp .env.example .env
 # Generate the two secrets:
 sed -i.bak "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|; s|^COMMAND_ENCRYPTION_KEY=.*|COMMAND_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
+cp command.example.yaml command.yaml   # then edit it (see below)
 docker compose up -d
 ```
 
-Open `http://localhost:3000`. The setup wizard creates the admin account and your organizations. Migrations run automatically on every start. `GET /api/health` reports `{ "status": "ok" }` once the database is reachable.
+Open `http://localhost:3000` and sign in with a username from `command.yaml`. Migrations run automatically on every start, and so does `command.yaml`. `GET /api/health` reports `{ "status": "ok" }` once the database is reachable.
+
+## command.yaml
+
+One file declares who can sign in, which organizations exist, who is in each one and with what role, and which provider accounts Command connects to. There's no sign-up, invitation or setup wizard. See `command.example.yaml` for every field.
+
+- **Add or remove a person, change a role:** edit the file, then `docker compose restart web`. People removed from the file are blocked and signed out; their history stays.
+- **Passwords:** prefer `password_hash`. Create one with `pnpm command hash-password` (from a checkout), or use `password: ${SOME_ENV_VAR}` and put the variable in `.env`. Changing a password signs that person out everywhere.
+- **Two-factor:** `two_factor: required` makes a person set up an authenticator app before they can use Command. Anyone can turn it on under Account. If someone loses their device and their backup codes, reset it:
+  `docker compose exec db psql -U command command -c "delete from two_factor where user_id = (select id from \"user\" where username = 'NAME'); update \"user\" set two_factor_enabled = false where username = 'NAME';"`
+- **Secrets:** any value can be `${ENV_VAR}`. Inside one-line `{ }` maps, quote it: `{ token: "${TOKEN}" }`. Connection credentials are encrypted in the database with `COMMAND_ENCRYPTION_KEY`.
+- **Mistakes are safe:** if the file has a problem, Command keeps the last applied settings, logs each problem, and shows a warning on the login page. Check it first with `pnpm command check`.
 
 ### Settings (`.env`)
 
@@ -45,6 +57,7 @@ Then go to **Connect your AI** in Command and paste the MCP URL into your client
 - **Database:** `docker compose exec db pg_dump -U command command > command-$(date +%F).sql`
 - **Restore:** `docker compose exec -T db psql -U command command < command-YYYY-MM-DD.sql`
 - Store `.env`, especially `COMMAND_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET`, in a password manager, not next to the dump.
+- Back up `command.yaml` too (it's git-ignored by default because it can hold password hashes).
 
 ## Local development
 
@@ -52,9 +65,11 @@ Then go to **Connect your AI** in Command and paste the MCP URL into your client
 pnpm install
 cp .env.example .env                 # DATABASE_URL pointing at a local Postgres 16+
 ln -s ../../.env apps/web/.env.local # Next.js reads env from the app directory
+cp command.demo.yaml command.yaml    # demo users demo-admin / demo-member, five organizations
 pnpm db:migrate
-pnpm db:seed:demo                    # optional: demo orgs, plus 16 unassigned resources for the AI flow
+pnpm db:seed:demo                    # optional: demo catalog, 16 unassigned resources for the AI flow, 30 days of health data
 pnpm dev                             # http://localhost:3000
 pnpm test                            # integration tests (needs a command_test database)
-pnpm --filter @command/mcp e2e       # OAuth + MCP end-to-end, against the running dev server
+pnpm --filter @command/mcp e2e       # OAuth + MCP end-to-end, against the running dev server (E2E_PASSWORD=…)
+pnpm command check                   # validate command.yaml; `apply` writes it to the database without a restart
 ```

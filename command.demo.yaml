@@ -1,0 +1,46 @@
+# Demo configuration for a LOCAL DEVELOPMENT instance (pnpm db:seed:demo).
+# Copy it to command.yaml for development. Passwords come from DEMO_* in .env.
+# Every host and account here is a reserved .test name: nothing is real.
+
+version: 1
+
+users:
+  - username: demo-admin
+    name: Demo Admin
+    email: demo-admin@command.test
+    password: ${DEMO_ADMIN_PASSWORD}
+    instance_admin: true
+  - username: demo-member
+    name: Demo Member
+    email: demo-member@command.test
+    password: ${DEMO_MEMBER_PASSWORD}
+
+organizations:
+  - slug: wedevs
+    name: weDevs
+    members: { demo-admin: owner }
+  - slug: hackershostel
+    name: HackersHostel
+    members: { demo-admin: owner, demo-member: member }
+  - slug: sovereignml
+    name: SovereignML
+    members: { demo-admin: owner }
+  - slug: xynoslab
+    name: XynosLab
+    members: { demo-admin: owner }
+  - slug: bdtexchange
+    name: BDTExchange
+    members: { demo-admin: owner }
+
+connections:
+  - id: demo-cloudflare
+    provider: cloudflare
+    name: Shared Cloudflare (demo)
+    config: { note: demo data, no credentials }
+  - id: demo-docker
+    provider: docker
+    name: Docker on demo-host-1 (demo)
+    config:
+      host: demo-host-1
+      note: demo data, no credentials
+      hosting: { provider: Hetzner, region: fsn1 }

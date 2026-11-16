@@ -1,6 +1,6 @@
 # Command: working notes
 
-The source of truth for the product is the PRD v1.0 plus `docs/prd/v1.1-changes.md`. Architecture decisions are in `docs/adr/`.
+The source of truth for the product is the PRD v1.0 plus `docs/prd/v1.1-changes.md` and `docs/prd/v1.2-changes.md`. Architecture decisions are in `docs/adr/`.
 
 ## Rules of the codebase
 
@@ -11,6 +11,8 @@ The source of truth for the product is the PRD v1.0 plus `docs/prd/v1.1-changes.
 - **Never hard-delete synced resources.** Mark them `missing` (see `syncConnection`).
 - **Layouts:** validate with `normalizeLayout`, and read stored layouts with `parseStoredLayout`. Stored widgets use `sectionId`. Input widgets use `section`.
 - **Ids** come from `newId(kind)` (prefixed, immutable).
+- **People, organizations, memberships and connections come from `command.yaml`** (`syncCommandConfig`, ADR-0007). Never add sign-up, invitation or "create organization" flows; `auth.ts` blocks those endpoints.
+- **Health reads** go through `@command/core/health` (they filter by `visibleResourceCondition`). Incident titles are provider text: render as text.
 
 ## Commands
 
@@ -21,7 +23,8 @@ pnpm test                         # core integration tests (DB: command_test)
 pnpm --filter @command/mcp e2e    # OAuth + MCP end-to-end against the dev server
 pnpm db:generate && pnpm db:migrate   # after schema changes
 pnpm auth:generate                # after changing Better Auth plugins (auth-plugins.ts)
-pnpm db:seed:demo                 # demo data on an empty DB (DEMO_* creds in .env)
+pnpm db:seed:demo                 # demo catalog + health data (needs command.yaml = command.demo.yaml; never deletes)
+pnpm command check|apply|hash-password   # validate/apply command.yaml, make a password hash
 ```
 
 Pinned stack (2026-11): Next 16, React 19.3, Better Auth 1.7, Drizzle 0.45, MCP SDK v2 (`@modelcontextprotocol/server`, spec 2026-07-28), Tailwind 4, shadcn radix-nova, react-grid-layout 2, Zod 4, TypeScript 6.

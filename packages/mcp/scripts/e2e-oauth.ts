@@ -8,14 +8,14 @@
  *
  * Usage (dev server running, demo seed loaded):
  *   pnpm --filter @command/mcp e2e
- * Options via env: COMMAND_PUBLIC_URL, E2E_EMAIL, E2E_PASSWORD, E2E_SCOPES, E2E_PROPOSE=0
+ * Options via env: COMMAND_PUBLIC_URL, E2E_USERNAME, E2E_PASSWORD, E2E_SCOPES, E2E_PROPOSE=0
  */
 import { createHash, randomBytes } from "node:crypto";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 const BASE = (process.env.COMMAND_PUBLIC_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const MCP_URL = `${BASE}/api/mcp`;
-const EMAIL = process.env.E2E_EMAIL ?? process.env.DEMO_ADMIN_EMAIL ?? "demo-admin@command.test";
+const USERNAME = process.env.E2E_USERNAME ?? "demo-admin";
 const PASSWORD = process.env.E2E_PASSWORD ?? process.env.DEMO_ADMIN_PASSWORD ?? "";
 const SCOPES = process.env.E2E_SCOPES ?? "openid offline_access resource:read resource:organize dashboard:read dashboard:write integration:metadata:read";
 const REDIRECT_URI = "http://127.0.0.1:8976/callback";
@@ -39,7 +39,7 @@ function signedOAuthQuery(search: string) {
   return out.toString();
 }
 
-export async function getAccessToken(opts: { email: string; password: string; scopes: string }) {
+export async function getAccessToken(opts: { username: string; password: string; scopes: string }) {
   step("Discovery");
   const prm = await (await fetch(`${BASE}/.well-known/oauth-protected-resource/api/mcp`)).json();
   check(prm.resource === MCP_URL, `protected resource metadata names ${MCP_URL}`);
@@ -64,12 +64,12 @@ export async function getAccessToken(opts: { email: string; password: string; sc
   check(reg.ok && client.client_id, `registered public client ${String(client.client_id).slice(0, 12)}…`);
 
   step("User signs in to Command");
-  const login = await fetch(`${BASE}/api/auth/sign-in/email`, {
+  const login = await fetch(`${BASE}/api/auth/sign-in/username`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: BASE },
-    body: JSON.stringify({ email: opts.email, password: opts.password }),
+    body: JSON.stringify({ username: opts.username, password: opts.password }),
   });
-  check(login.ok, `signed in as ${opts.email}`);
+  check(login.ok, `signed in as ${opts.username}`);
   const cookie = login.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 
   step("Authorization request (PKCE, resource-bound)");
@@ -131,7 +131,7 @@ export async function call(client: Client, name: string, args: Record<string, un
 
 async function main() {
   if (!PASSWORD) throw new Error("Set E2E_PASSWORD or DEMO_ADMIN_PASSWORD");
-  const { accessToken } = await getAccessToken({ email: EMAIL, password: PASSWORD, scopes: SCOPES });
+  const { accessToken } = await getAccessToken({ username: USERNAME, password: PASSWORD, scopes: SCOPES });
 
   step("MCP: tools");
   const client = await connect(accessToken);

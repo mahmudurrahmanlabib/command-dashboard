@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  customType,
   index,
   integer,
   jsonb,
@@ -51,6 +52,9 @@ export const changeSetStatus = pgEnum("change_set_status", [
 ]);
 
 export const connectionProvider = pgEnum("connection_provider", ["docker", "cloudflare"]);
+
+export const incidentSeverity = pgEnum("incident_severity", ["critical", "warning", "info"]);
+export const incidentStatus = pgEnum("incident_status", ["open", "resolved"]);
 
 /* -------------------------------------------------------------------------- */
 /* Organization settings (extends Better Auth's organization table)           */
@@ -111,6 +115,8 @@ export const product = pgTable(
 
 export const connection = pgTable("connection", {
   id: text("id").primaryKey(),
+  /** The connection's `id` in command.yaml. Connections are declared there, never created in the UI. */
+  configKey: text("config_key").unique(),
   provider: connectionProvider("provider").notNull(),
   name: text("name").notNull(),
   /**
@@ -154,6 +160,12 @@ export const resource = pgTable(
     status: resourceStatus("status").notNull().default("active"),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
 
+    /** When something about this resource lapses: a domain registration, a certificate, a subscription. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    /** Where it runs, as reported by a connector or set by hand: "Hetzner" / "fsn1", "AWS" / "eu-central-1". */
+    hostingProvider: text("hosting_provider"),
+    hostingRegion: text("hosting_region"),
+
     /** Ownership. null = Unassigned (inbox), visible only to people who manage the connection. */
     organizationId: text("organization_id").references(() => organization.id, {
       onDelete: "set null",
@@ -181,6 +193,80 @@ export const resource = pgTable(
       sql`to_tsvector('simple', coalesce(${t.displayName}, '') || ' ' || coalesce(${t.url}, '') || ' ' || coalesce(${t.description}, ''))`,
     ),
   ],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Media: uploaded logos for organizations and products                       */
+/* -------------------------------------------------------------------------- */
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/**
+ * Small images stored in the database so a self-hosted instance needs no
+ * object storage. Served by /api/media/[id] to people who can read the
+ * organization, with a sandboxing Content-Security-Policy.
+ */
+export const media = pgTable(
+  "media",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    contentType: text("content_type").notNull(),
+    bytes: bytea("bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    /** Where it came from: "upload" or "dashboard-icons:<name>". */
+    source: text("source").notNull().default("upload"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("media_org_idx").on(t.organizationId)],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Health: availability checks and incidents                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One availability check of a resource, from Command's own checker or from a
+ * monitoring connector (Uptime Kuma, for example). Uptime is computed from these.
+ */
+export const uptimeCheck = pgTable(
+  "uptime_check",
+  {
+    id: text("id").primaryKey(),
+    resourceId: text("resource_id")
+      .notNull()
+      .references(() => resource.id, { onDelete: "cascade" }),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+    ok: boolean("ok").notNull(),
+    latencyMs: integer("latency_ms"),
+    statusCode: integer("status_code"),
+    /** "command", or the connection that reported it. */
+    source: text("source").notNull().default("command"),
+  },
+  (t) => [index("uptime_check_resource_at_idx").on(t.resourceId, t.checkedAt)],
+);
+
+/** Something wrong with a resource, open until it resolves. Overlapping open incidents are "concurrent issues". */
+export const incident = pgTable(
+  "incident",
+  {
+    id: text("id").primaryKey(),
+    resourceId: text("resource_id")
+      .notNull()
+      .references(() => resource.id, { onDelete: "cascade" }),
+    /** Provider text, untrusted. Rendered as text only. */
+    title: text("title").notNull(),
+    severity: incidentSeverity("severity").notNull().default("warning"),
+    status: incidentStatus("status").notNull().default("open"),
+    source: text("source").notNull().default("command"),
+    externalId: text("external_id"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [index("incident_resource_idx").on(t.resourceId), index("incident_open_idx").on(t.status, t.startedAt)],
 );
 
 /* -------------------------------------------------------------------------- */

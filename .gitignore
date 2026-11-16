@@ -10,3 +10,6 @@ coverage/
 .DS_Store
 .turbo/
 next-env.d.ts
+
+# Instance configuration: users, password hashes, provider credentials. See command.example.yaml.
+command.yaml

@@ -19,4 +19,4 @@ Command depends on open-source packages under their own licenses. These are most
 
 ## Icons
 
-Phase 0 uses lucide icons only. If application icons from `homarr-labs/dashboard-icons` (Apache-2.0) are added, credit them here, and note that the logos remain their owners' trademarks.
+The UI uses lucide icons. The logo picker lets people choose icons from [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0), fetched at runtime from jsDelivr and stored with the organization or product that picked them. Command doesn't bundle them. The logos remain their owners' trademarks.

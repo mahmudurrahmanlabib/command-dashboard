@@ -15,6 +15,7 @@
     "db:generate": "pnpm --filter @command/db generate",
     "db:migrate": "pnpm --filter @command/db migrate",
     "db:seed:demo": "pnpm --filter @command/web seed:demo",
-    "auth:generate": "pnpm --filter @command/web auth:generate"
+    "auth:generate": "pnpm --filter @command/web auth:generate",
+    "command": "pnpm --silent --filter @command/web command"
   }
 }

@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CommandError, describeWidgetTypes, getDashboard, listOrganizations, listProducts, searchResources } from "@command/core";
 import { DashboardCanvas } from "@/components/dashboard/canvas";
+import { iconSearchEnabled } from "@/lib/icon-search";
 import { requireContext } from "@/lib/session";
 
 export default async function DashboardPage({ params }: { params: Promise<{ dashboardId: string }> }) {
@@ -22,9 +22,10 @@ export default async function DashboardPage({ params }: { params: Promise<{ dash
 
   return (
     <div className="grid gap-2">
-      <Link href={`/o/${orgId}`} className="text-sm text-muted-foreground hover:underline">{org?.name}</Link>
       <DashboardCanvas
         dashboard={{ id: d.dashboard.id, title: d.dashboard.title, revision: d.dashboard.revision }}
+        org={{ id: orgId, name: org?.name ?? "Organization", logo: org?.logo ?? null, canEditLogo: ctx.can("org:update", orgId) }}
+        iconSearch={iconSearchEnabled()}
         layout={d.layout}
         data={d.data}
         canEdit={d.canEdit}

@@ -9,7 +9,8 @@
     "./scopes": "./src/scopes.ts",
     "./layout": "./src/layout.ts",
     "./widgets": "./src/widgets.ts",
-    "./operations": "./src/changesets/operations.ts"
+    "./operations": "./src/changesets/operations.ts",
+    "./media-path": "./src/media-path.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -18,6 +19,7 @@
   "dependencies": {
     "@command/db": "workspace:*",
     "drizzle-orm": "0.45.4",
+    "yaml": "2.9.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

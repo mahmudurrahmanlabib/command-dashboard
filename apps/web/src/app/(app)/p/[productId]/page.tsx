@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CommandError, getProduct, listOrganizations } from "@command/core";
 import { ResourceIcon, TYPE_LABEL } from "@/components/resource-bits";
+import { LogoButton } from "@/components/logo-editor";
 import { ResourceList } from "@/components/resource-row";
+import { iconSearchEnabled } from "@/lib/icon-search";
 import { requireContext } from "@/lib/session";
 
 /** Auto-generated product page: everything that belongs to one product, grouped by type. */
@@ -20,8 +22,20 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
   return (
     <div className="grid gap-8">
       <header>
-        <Link href={`/o/${data.product.organizationId}`} className="text-sm text-muted-foreground hover:underline">{org?.name}</Link>
-        <h1 className="text-2xl font-semibold tracking-tight">{data.product.name}</h1>
+        <div className="flex items-center gap-4">
+          <LogoButton
+            target={{ kind: "product", id: data.product.id }}
+            name={data.product.name}
+            logo={data.product.icon}
+            canEdit={ctx.can("resource:organize", data.product.organizationId)}
+            iconSearch={iconSearchEnabled()}
+            size={56}
+          />
+          <div>
+            <Link href={`/o/${data.product.organizationId}`} className="text-sm text-muted-foreground hover:underline">{org?.name}</Link>
+            <h1 className="text-2xl font-semibold tracking-tight">{data.product.name}</h1>
+          </div>
+        </div>
         {data.product.description && <p className="mt-1 max-w-2xl text-muted-foreground">{data.product.description}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
           {[...byType.entries()].map(([type, items]) => (

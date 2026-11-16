@@ -13,7 +13,7 @@ const securityHeaders = [
       // Next.js inlines its bootstrap scripts; dev mode also needs eval.
       `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https:",
+      "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
       "connect-src 'self'",
       "frame-ancestors 'none'",
@@ -30,8 +30,11 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@command/core", "@command/db", "@command/mcp"],
   serverExternalPackages: ["pg"],
   poweredByHeader: false,
+  // Logo uploads are capped at 1 MB in core; leave room for the form encoding.
+  experimental: { serverActions: { bodySizeLimit: "2mb" } },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // /api/media sets its own, stricter policy (a sandboxing CSP for uploaded images).
+    return [{ source: "/((?!api/media/).*)", headers: securityHeaders }];
   },
 };
 

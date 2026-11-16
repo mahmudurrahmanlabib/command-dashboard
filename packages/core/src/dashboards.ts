@@ -4,6 +4,7 @@ import type { AuthContext } from "./authz";
 import { recordAudit } from "./audit";
 import { getResourcesByIds, listProducts, searchResources, type ResourceRow } from "./catalog";
 import { CommandError, notFound } from "./errors";
+import { getDomainExpiry, getHosting, getIssues, getUptime, type DomainExpiry, type Hosting, type Issues, type Uptime } from "./health";
 import { EMPTY_LAYOUT, layoutReferences, normalizeLayout, parseStoredLayout, type Layout, type LayoutInput } from "./layout";
 import { ensureDefaultWorkspace } from "./orgs";
 
@@ -28,7 +29,9 @@ export async function listDashboards(db: Tx, ctx: AuthContext, organizationId?: 
 export type WidgetData = {
   resources: Record<string, ResourceRow>;
   lists: Record<string, ResourceRow[]>;
-  products: Record<string, { id: string; name: string; counts: Record<string, number> }>;
+  products: Record<string, { id: string; name: string; logo: string | null; counts: Record<string, number> }>;
+  /** Per health widget (keyed by widget id): DomainExpiry, Uptime, Issues or Hosting, matching the widget type. */
+  health: Record<string, DomainExpiry | Uptime | Issues | Hosting>;
 };
 
 /** A dashboard plus everything its widgets need to render, filtered by what the viewer can see. */
@@ -39,7 +42,7 @@ export async function getDashboard(db: Tx, ctx: AuthContext, id: string) {
   const refs = layoutReferences(layout);
 
   const resources = await getResourcesByIds(db, ctx, refs.resourceIds);
-  const data: WidgetData = { resources: Object.fromEntries(resources.map((r) => [r.id, r])), lists: {}, products: {} };
+  const data: WidgetData = { resources: Object.fromEntries(resources.map((r) => [r.id, r])), lists: {}, products: {}, health: {} };
 
   const products = refs.productIds.length ? (await listProducts(db, ctx, row.organizationId)).filter((p) => refs.productIds.includes(p.id)) : [];
   for (const p of products) {
@@ -48,7 +51,7 @@ export async function getDashboard(db: Tx, ctx: AuthContext, id: string) {
       .from(schema.resource)
       .where(eq(schema.resource.productId, p.id))
       .groupBy(schema.resource.type);
-    data.products[p.id] = { id: p.id, name: p.name, counts: Object.fromEntries(counts.map((c) => [c.type, c.n])) };
+    data.products[p.id] = { id: p.id, name: p.name, logo: p.logo, counts: Object.fromEntries(counts.map((c) => [c.type, c.n])) };
   }
   for (const w of layout.widgets) {
     if (w.type !== "resource-list") continue;
@@ -60,6 +63,14 @@ export async function getDashboard(db: Tx, ctx: AuthContext, id: string) {
       limit: cfg.limit ?? 10,
     });
     data.lists[w.id] = items;
+  }
+  for (const w of layout.widgets) {
+    const cfg = w.config as { productId?: string; limit?: number; warnDays?: number; days?: number };
+    const scope = { organizationId: row.organizationId, productId: cfg.productId };
+    if (w.type === "domain-expiry") data.health[w.id] = await getDomainExpiry(db, ctx, scope, { limit: cfg.limit, warnDays: cfg.warnDays });
+    else if (w.type === "uptime") data.health[w.id] = await getUptime(db, ctx, scope, { days: cfg.days });
+    else if (w.type === "issues") data.health[w.id] = await getIssues(db, ctx, scope, { days: cfg.days });
+    else if (w.type === "hosting") data.health[w.id] = await getHosting(db, ctx, scope);
   }
 
   return {
@@ -147,8 +158,19 @@ export type DashboardTemplate = "blank" | "launcher" | "products";
 export const DASHBOARD_TEMPLATES: { id: DashboardTemplate; title: string; description: string }[] = [
   { id: "blank", title: "Blank", description: "An empty canvas." },
   { id: "launcher", title: "App launcher", description: "A shortcut tile for each application and service in this organization." },
-  { id: "products", title: "Product overview", description: "One section per product with its summary, apps and domains." },
+  { id: "products", title: "Product overview", description: "Health charts first, then one section per product with its summary, apps and domains." },
 ];
+
+const HEALTH_SECTION: LayoutInput = {
+  schemaVersion: 1,
+  sections: [{ title: "Health" }],
+  widgets: [
+    { section: "Health", type: "uptime", config: { days: 30 } },
+    { section: "Health", type: "issues", config: { days: 7 } },
+    { section: "Health", type: "domain-expiry", config: {} },
+    { section: "Health", type: "hosting", config: {} },
+  ],
+};
 
 /** Build a starting layout from the organization's catalog (FR-DASH-005). */
 export async function buildTemplateLayout(db: Tx, ctx: AuthContext, organizationId: string, template: DashboardTemplate): Promise<LayoutInput> {
@@ -163,8 +185,8 @@ export async function buildTemplateLayout(db: Tx, ctx: AuthContext, organization
     };
   }
   const products = await listProducts(db, ctx, organizationId);
-  const sections = products.slice(0, 20).map((p) => ({ title: p.name }));
-  const widgets: LayoutInput["widgets"] = [];
+  const sections = [...HEALTH_SECTION.sections, ...products.slice(0, 20).map((p) => ({ title: p.name }))];
+  const widgets: LayoutInput["widgets"] = [...HEALTH_SECTION.widgets];
   for (const p of products.slice(0, 20)) {
     widgets.push({ section: p.name, type: "product-summary", config: { productId: p.id } });
     for (const r of launchable.filter((x) => x.productId === p.id).slice(0, 4)) {
@@ -174,7 +196,7 @@ export async function buildTemplateLayout(db: Tx, ctx: AuthContext, organization
       widgets.push({ section: p.name, type: "resource-list", config: { productId: p.id, resourceType: "domain", limit: 8 } });
     }
   }
-  return { schemaVersion: 1, sections: sections.length ? sections : [{ title: "Overview" }], widgets };
+  return { schemaVersion: 1, sections, widgets };
 }
 
 export async function createDashboard(

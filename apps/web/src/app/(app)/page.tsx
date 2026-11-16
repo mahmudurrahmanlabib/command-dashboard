@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ArrowRightIcon, InboxIcon, LayoutDashboardIcon, SearchIcon, SparklesIcon } from "lucide-react";
-import { getOrganizingContext, listChangeSets, listDashboards, listOrganizations, listProducts, searchResources } from "@command/core";
-import { CreateOrgButton } from "@/components/forms/create-org";
+import { getHealthSummary, getOrganizingContext, listChangeSets, listDashboards, listOrganizations, listProducts, searchResources } from "@command/core";
+import { DomainExpiryWidget, HostingWidget, IssuesWidget, UptimeWidget } from "@/components/health/health-widgets";
+import { EntityLogo } from "@/components/logo";
 import { ResourceList } from "@/components/resource-row";
 import { Badge } from "@/components/ui/badge";
 import { requireContext } from "@/lib/session";
@@ -19,6 +20,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const orgNames = Object.fromEntries(orgs.map((o) => [o.id, o.name]));
   const productNames = Object.fromEntries(products.map((p) => [p.id, p.name]));
   const results = q ? await searchResources(db, ctx, { query: q, limit: 50 }) : null;
+  const health = await getHealthSummary(db, ctx);
 
   return (
     <div className="grid gap-8">
@@ -69,16 +71,30 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </section>
       )}
 
+      {orgs.length > 0 && (
+        <section className="grid gap-4" aria-labelledby="health-h">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 id="health-h" className="text-lg font-semibold tracking-tight">Health</h2>
+            <span className="text-xs text-muted-foreground">Across every organization you can see</span>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="h-[380px] rounded-2xl border bg-card p-5 shadow-xs"><UptimeWidget data={health.uptime} /></div>
+            <div className="h-[380px] rounded-2xl border bg-card p-5 shadow-xs"><IssuesWidget data={health.issues} /></div>
+            <div className="h-[340px] rounded-2xl border bg-card p-5 shadow-xs"><DomainExpiryWidget data={health.expiry} /></div>
+            <div className="h-[340px] rounded-2xl border bg-card p-5 shadow-xs"><HostingWidget data={health.hosting} /></div>
+          </div>
+        </section>
+      )}
+
       <section className="grid gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold tracking-tight">Organizations</h2>
-          {ctx.principal.isInstanceAdmin && <CreateOrgButton />}
         </div>
         {orgs.length === 0 ? (
           <div className="rounded-xl border border-dashed p-10 text-center">
             <p className="font-medium">No organizations yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {ctx.principal.isInstanceAdmin ? "Create your first organization to start organizing." : "Ask an admin to invite you to an organization."}
+              Organizations and their members are declared in command.yaml. Ask whoever runs Command to add you to one.
             </p>
           </div>
         ) : (
@@ -91,7 +107,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               return (
                 <div key={o.id} className="flex flex-col rounded-xl border bg-card p-5 shadow-xs">
                   <div className="flex items-start justify-between gap-2">
-                    <Link href={`/o/${o.id}`} className="font-semibold hover:underline">{o.name}</Link>
+                    <Link href={`/o/${o.id}`} className="flex items-center gap-2.5 font-semibold hover:underline"><EntityLogo name={o.name} logo={o.logo} size={32} />{o.name}</Link>
                     <Badge variant="secondary" className="capitalize">{o.role}</Badge>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">

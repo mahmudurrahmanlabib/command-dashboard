@@ -110,6 +110,7 @@ export async function listProducts(db: Tx, ctx: AuthContext, organizationId?: st
       slug: schema.product.slug,
       description: schema.product.description,
       color: schema.product.color,
+      logo: schema.product.icon,
       // Fully qualified on purpose: Drizzle drops table names in single-table selects.
       resourceCount: sql<number>`(select count(*)::int from "resource" where "resource"."product_id" = "product"."id")`,
     })

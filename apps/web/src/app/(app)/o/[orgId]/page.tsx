@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { LayoutDashboardIcon } from "lucide-react";
 import { listDashboards, listOrganizations, listProducts, searchResources } from "@command/core";
 import { schema } from "@command/db";
-import { AddResourceButton, CreateDashboardButton, CreateProductButton, InviteMemberButton } from "@/components/forms/org-forms";
+import { AddResourceButton, CreateDashboardButton, CreateProductButton } from "@/components/forms/org-forms";
+import { EntityLogo } from "@/components/logo";
+import { LogoButton } from "@/components/logo-editor";
 import { ResourceList } from "@/components/resource-row";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { env } from "@/lib/env";
+import { iconSearchEnabled } from "@/lib/icon-search";
 import { requireContext } from "@/lib/session";
 
 export default async function OrgPage({ params }: { params: Promise<{ orgId: string }> }) {
@@ -19,31 +21,27 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
 
   const canOrganize = ctx.can("resource:organize", orgId);
   const canEdit = ctx.can("dashboard:write", orgId);
-  const canManage = ctx.can("member:manage", orgId);
-  const [products, dashboards, resources, members, invitations] = await Promise.all([
+  const [products, dashboards, resources, members] = await Promise.all([
     listProducts(db, ctx, orgId),
     listDashboards(db, ctx, orgId),
     searchResources(db, ctx, { organizationId: orgId, limit: 200 }),
     db
-      .select({ id: schema.member.id, role: schema.member.role, name: schema.user.name, email: schema.user.email })
+      .select({ id: schema.member.id, role: schema.member.role, name: schema.user.name, username: schema.user.username })
       .from(schema.member)
       .innerJoin(schema.user, eq(schema.user.id, schema.member.userId))
       .where(eq(schema.member.organizationId, orgId)),
-    canManage
-      ? db
-          .select({ id: schema.invitation.id, email: schema.invitation.email, role: schema.invitation.role, expiresAt: schema.invitation.expiresAt })
-          .from(schema.invitation)
-          .where(and(eq(schema.invitation.organizationId, orgId), eq(schema.invitation.status, "pending")))
-      : Promise.resolve([]),
   ]);
   const productNames = Object.fromEntries(products.map((p) => [p.id, p.name]));
 
   return (
     <div className="grid gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm text-muted-foreground">Organization</p>
-          <h1 className="text-2xl font-semibold tracking-tight">{org.name}</h1>
+        <div className="flex items-center gap-4">
+          <LogoButton target={{ kind: "organization", id: orgId }} name={org.name} logo={org.logo} canEdit={ctx.can("org:update", orgId)} iconSearch={iconSearchEnabled()} size={56} />
+          <div>
+            <p className="text-sm text-muted-foreground">Organization</p>
+            <h1 className="text-2xl font-semibold tracking-tight">{org.name}</h1>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {canOrganize && <CreateProductButton organizationId={orgId} />}
@@ -86,7 +84,7 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {products.map((p) => (
                   <Link key={p.id} href={`/p/${p.id}`} className="rounded-xl border bg-card p-4 hover:border-foreground/30">
-                    <div className="font-medium">{p.name}</div>
+                    <div className="flex items-center gap-2 font-medium"><EntityLogo name={p.name} logo={p.logo} size={28} />{p.name}</div>
                     <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">{p.description || `${p.resourceCount} resources`}</div>
                   </Link>
                 ))}
@@ -102,20 +100,13 @@ export default async function OrgPage({ params }: { params: Promise<{ orgId: str
         </TabsContent>
 
         <TabsContent value="members" className="mt-6 grid gap-4">
-          {canManage && <div><InviteMemberButton organizationId={orgId} publicUrl={env.publicUrl} /></div>}
+          <p className="text-sm text-muted-foreground">Members and roles come from this organization's entry in command.yaml.</p>
           <ul className="divide-y rounded-xl border bg-card">
             {members.map((m) => (
               <li key={m.id} className="flex items-center gap-3 px-4 py-3 text-sm">
                 <span className="grid size-8 place-items-center rounded-full bg-muted text-xs font-medium">{m.name.slice(0, 1).toUpperCase()}</span>
-                <div className="min-w-0 flex-1"><div className="font-medium">{m.name}</div><div className="truncate text-xs text-muted-foreground">{m.email}</div></div>
+                <div className="min-w-0 flex-1"><div className="font-medium">{m.name}</div><div className="truncate font-mono text-xs text-muted-foreground">{m.username}</div></div>
                 <Badge variant="secondary" className="capitalize">{m.role}</Badge>
-              </li>
-            ))}
-            {invitations.map((i) => (
-              <li key={i.id} className="flex items-center gap-3 px-4 py-3 text-sm text-muted-foreground">
-                <span className="grid size-8 place-items-center rounded-full border border-dashed text-xs">?</span>
-                <div className="min-w-0 flex-1"><div>{i.email}</div><div className="text-xs">Invited · expires {i.expiresAt.toLocaleDateString()}</div></div>
-                <Badge variant="outline" className="capitalize">{i.role}</Badge>
               </li>
             ))}
           </ul>

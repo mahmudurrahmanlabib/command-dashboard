@@ -1,9 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { CopyIcon, LayoutDashboardIcon, PackagePlusIcon, PlusIcon, UserPlusIcon } from "lucide-react";
+import { LayoutDashboardIcon, PackagePlusIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
-import { createDashboardAction, createProductAction, createResourceAction, inviteMemberAction } from "@/app/actions";
+import { createDashboardAction, createProductAction, createResourceAction } from "@/app/actions";
 import { TYPE_LABEL } from "@/components/resource-bits";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -108,7 +108,7 @@ export function AddResourceButton({ organizationId, products }: { organizationId
 }
 
 const TEMPLATES = [
-  { id: "products", title: "Product overview", description: "A section per product with its summary, apps and domains." },
+  { id: "products", title: "Product overview", description: "Health charts, then a section per product with its summary, apps and domains." },
   { id: "launcher", title: "App launcher", description: "A tile for every application and service." },
   { id: "blank", title: "Blank", description: "Start from an empty canvas." },
 ] as const;
@@ -144,64 +144,6 @@ export function CreateDashboardButton({ organizationId }: { organizationId: stri
           </div>
           <DialogFooter><Button type="submit" disabled={pending}>{pending ? "Creating…" : "Create dashboard"}</Button></DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function InviteMemberButton({ organizationId, publicUrl }: { organizationId: string; publicUrl: string }) {
-  const [open, setOpen] = useState(false);
-  const [role, setRole] = useState<"admin" | "editor" | "member" | "viewer">("member");
-  const [link, setLink] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const router = useRouter();
-  return (
-    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setLink(null); }}>
-      <DialogTrigger asChild><Button size="sm" variant="outline"><UserPlusIcon /> Invite</Button></DialogTrigger>
-      <DialogContent>
-        {link ? (
-          <div className="grid gap-4">
-            <DialogHeader>
-              <DialogTitle>Invitation created</DialogTitle>
-              <DialogDescription>Email delivery isn't configured on this instance yet, so send this link yourself. It expires in 7 days.</DialogDescription>
-            </DialogHeader>
-            <div className="flex gap-2">
-              <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
-              <Button type="button" variant="outline" onClick={() => { navigator.clipboard.writeText(link); toast.success("Copied"); }}><CopyIcon /></Button>
-            </div>
-          </div>
-        ) : (
-          <form
-            className="grid gap-4"
-            action={(fd) =>
-              start(async () => {
-                const res = await inviteMemberAction(organizationId, String(fd.get("email")), role);
-                if (!res.ok) return void toast.error(res.error);
-                setLink(`${publicUrl}/invite/${res.data!.id}`);
-                router.refresh();
-              })
-            }
-          >
-            <DialogHeader>
-              <DialogTitle>Invite a teammate</DialogTitle>
-              <DialogDescription>They'll only see this organization's resources and dashboards.</DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-2"><Label htmlFor="i-email">Email</Label><Input id="i-email" name="email" type="email" required autoFocus /></div>
-            <div className="grid gap-2">
-              <Label>Role</Label>
-              <Select value={role} onValueChange={(v) => setRole(v as typeof role)}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="admin">Admin: manages members and settings</SelectItem>
-                  <SelectItem value="editor">Editor: edits dashboards and organizes resources</SelectItem>
-                  <SelectItem value="member">Member: uses dashboards and apps</SelectItem>
-                  <SelectItem value="viewer">Viewer: read-only</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <DialogFooter><Button type="submit" disabled={pending}>{pending ? "Inviting…" : "Create invitation"}</Button></DialogFooter>
-          </form>
-        )}
       </DialogContent>
     </Dialog>
   );
