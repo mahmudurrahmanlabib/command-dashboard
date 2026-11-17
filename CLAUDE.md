@@ -13,6 +13,7 @@ The source of truth for the product is the PRD v1.0 plus `docs/prd/v1.1-changes.
 - **Ids** come from `newId(kind)` (prefixed, immutable).
 - **People, organizations, memberships and connections come from `command.yaml`** (`syncCommandConfig`, ADR-0007). Never add sign-up, invitation or "create organization" flows; `auth.ts` blocks those endpoints.
 - **Health reads** go through `@command/core/health` (they filter by `visibleResourceCondition`). Incident titles are provider text: render as text.
+- **UI follows the "Command — Core Loop" design canvas** (ADR-0010). Use the design tokens and classes in `globals.css` (`--muted` is a text color), the wrappers in `components/cmd/`, and the shell in `components/shell/`. Every `(app)` page renders `<OrgScope>`, then `<TopBar>`, `PageHeader`, `PageBody`. Design new screens on the canvas first.
 
 ## Commands
 

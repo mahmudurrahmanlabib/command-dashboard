@@ -1,16 +1,13 @@
 // Every page reads the session or the database per request. Never prerender (images build without a DB).
 export const dynamic = "force-dynamic";
 
+/** Sign-in, two-factor and consent: one card centered on a panel, as on the design's access screens. */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid min-h-dvh place-items-center bg-muted/30 px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="mb-8 flex items-center justify-center gap-2">
-          <span className="grid size-8 place-items-center rounded-lg bg-foreground text-background font-semibold">C</span>
-          <span className="text-lg font-semibold tracking-tight">Command</span>
-        </div>
-        {children}
-      </div>
+    <div className="flex min-h-dvh p-2.5 sm:p-[14px]" style={{ background: "var(--page)" }}>
+      <main className="grid min-h-full flex-1 place-items-center rounded-[24px] border border-line bg-panel px-3 py-8 sm:p-7">
+        <div className="w-full">{children}</div>
+      </main>
     </div>
   );
 }

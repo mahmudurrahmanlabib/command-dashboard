@@ -1,18 +1,19 @@
 "use client";
 /**
- * Click a logo to change it: upload an image or pick one from the
- * dashboard-icons catalog. Shown only to people allowed to change it
- * (core decides; this component just hides the affordance otherwise).
+ * Click a logo to change it (design: the round logo with an upload badge).
+ * The dialog previews the logo at the three sizes it's shown at, takes an
+ * uploaded image or an icon from the dashboard-icons catalog, and saves
+ * through the logo actions (core checks who may change it; this component
+ * only hides the affordance from people who can't).
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { SearchIcon, UploadIcon } from "lucide-react";
+import { SearchIcon, UploadIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { LogoTarget } from "@command/core";
 import { applyIconLogoAction, removeLogoAction, searchIconsAction, uploadLogoAction } from "@/app/actions";
 import { EntityLogo, monogram } from "@/components/logo";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 type Hit = { name: string; previewUrl: string };
@@ -20,15 +21,15 @@ type Staged = { kind: "file"; file: File; url: string } | { kind: "icon"; name: 
 
 const ACCEPT = "image/svg+xml,image/png,image/webp,image/jpeg";
 
-function Preview({ name, staged, logo, size, shape = "circle" }: { name: string; staged: Staged; logo: string | null; size: number; shape?: "circle" | "rounded" }) {
+function Preview({ name, staged, logo, size, radius }: { name: string; staged: Staged; logo: string | null; size: number; radius?: number }) {
   const url = staged && staged.kind !== "remove" ? staged.url : null;
   if (url) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={url} alt="" className={cn("shrink-0 bg-white object-contain p-[10%]", shape === "circle" ? "rounded-full" : "rounded-[28%]")} style={{ width: size, height: size }} />
+      <img src={url} alt="" className="shrink-0 bg-white object-contain p-[10%]" style={{ width: size, height: size, borderRadius: radius ?? "50%" }} />
     );
   }
-  return <EntityLogo name={name} logo={staged?.kind === "remove" ? null : logo} size={size} shape={shape} />;
+  return <EntityLogo name={name} logo={staged?.kind === "remove" ? null : logo} size={size} shape={radius ? "rounded" : "circle"} />;
 }
 
 export function LogoButton({
@@ -38,6 +39,7 @@ export function LogoButton({
   size = 56,
   canEdit,
   iconSearch = true,
+  scope,
 }: {
   target: LogoTarget;
   name: string;
@@ -45,6 +47,8 @@ export function LogoButton({
   size?: number;
   canEdit: boolean;
   iconSearch?: boolean;
+  /** Where the logo shows, for "Your logo replaces it everywhere in weDevs". Defaults to the name. */
+  scope?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -56,22 +60,27 @@ export function LogoButton({
   const [dragging, setDragging] = useState(false);
   const [saving, start] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
+  // With nothing typed, suggest icons for the name itself.
+  const effective = (query.trim() || name).trim();
 
-  // Search as you type, a beat after the last keystroke.
   useEffect(() => {
     if (!open || !iconSearch) return;
-    const q = query.trim();
-    if (q.length < 2) return void setHits([]);
+    if (effective.length < 2) return void setHits([]);
     setSearching(true);
     setSearchError(null);
+    let live = true;
     const t = setTimeout(async () => {
-      const res = await searchIconsAction(q);
+      const res = await searchIconsAction(effective);
+      if (!live) return;
       setSearching(false);
-      if (res.ok) setHits(res.data ?? []);
+      if (res.ok) setHits((res.data ?? []).slice(0, 12));
       else setSearchError("Couldn't reach dashboard-icons. Upload a file instead, or try again.");
     }, 250);
-    return () => clearTimeout(t);
-  }, [query, open, iconSearch]);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [effective, open, iconSearch]);
 
   useEffect(() => {
     if (!open) {
@@ -81,6 +90,7 @@ export function LogoButton({
       });
       setQuery("");
       setHits([]);
+      setSearchError(null);
     }
   }, [open]);
 
@@ -109,111 +119,128 @@ export function LogoButton({
       router.refresh();
     });
 
-  const badgeSize = Math.max(18, Math.round(size * 0.4));
   if (!canEdit) return <EntityLogo name={name} logo={logo} size={size} />;
+  const badge = size >= 48 ? 24 : Math.max(16, Math.round(size * 0.5));
+  const where = scope ?? name;
+  const note =
+    staged?.kind === "file"
+      ? staged.file.name
+      : staged?.kind === "icon"
+        ? `dashboard-icons: ${staged.name}`
+        : staged?.kind === "remove"
+          ? `Back to “${monogram(name)}” everywhere in ${where}.`
+          : logo
+            ? `Your logo shows everywhere in ${where}.`
+            : `Today it’s the first letter. Your logo replaces it everywhere in ${where}.`;
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={`Change the ${name} logo`}
-        className="group/logo relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-      >
+      <button type="button" onClick={() => setOpen(true)} aria-label={`Change the ${name} logo`} className="avbtn no-drag" style={{ width: size, height: size }}>
         <EntityLogo name={name} logo={logo} size={size} />
-        <span
-          aria-hidden="true"
-          className="absolute -bottom-0.5 -right-0.5 grid place-items-center rounded-full border-2 border-background bg-foreground text-background transition-colors group-hover/logo:bg-brand group-hover/logo:text-white"
-          style={{ width: badgeSize, height: badgeSize }}
-        >
-          <UploadIcon style={{ width: badgeSize * 0.5, height: badgeSize * 0.5 }} />
+        <span className="badge" aria-hidden="true" style={{ width: badge, height: badge }}>
+          <UploadIcon style={{ width: badge / 2, height: badge / 2 }} />
         </span>
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Logo for {name}</DialogTitle>
-            <DialogDescription>Shown in the sidebar, on dashboards and on {target.kind === "organization" ? "the organization's" : "the product's"} page.</DialogDescription>
-          </DialogHeader>
+        <DialogContent
+          showCloseButton={false}
+          className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto border bg-[var(--card)] text-[var(--text)] ring-0 sm:max-w-[540px]"
+          style={{ borderRadius: 26, padding: 26, borderColor: "var(--line2)", boxShadow: "0 30px 80px rgba(0,0,0,.45)", fontSize: 14 }}
+        >
+          <div className="flex items-center gap-3">
+            <DialogTitle className="disp m-0 flex-1" style={{ fontSize: 22, fontWeight: 500 }}>Logo for {name}</DialogTitle>
+            <DialogClose className="cbtn" aria-label="Close" style={{ width: 38, height: 38 }}>
+              <XIcon className="i" aria-hidden="true" />
+            </DialogClose>
+          </div>
+          <DialogDescription className="sr-only">Upload an image or pick an icon. It replaces the letter in the header, the sidebar and the browser tab.</DialogDescription>
 
-          <div className="flex flex-wrap items-end gap-6 rounded-xl bg-muted/50 p-4">
+          <div className="flex flex-wrap items-end gap-[22px]" style={{ padding: "18px 20px", borderRadius: 18, background: "var(--page)" }}>
             {[
               { size: 56, label: "Header" },
-              { size: 32, label: "Sidebar" },
-              { size: 18, label: "Small", shape: "rounded" as const },
+              { size: 34, label: "Sidebar" },
+              { size: 18, label: "Browser tab", radius: 5 },
             ].map((p) => (
-              <div key={p.label} className="flex flex-col items-center gap-1.5">
-                <Preview name={name} staged={staged} logo={logo} size={p.size} shape={p.shape} />
-                <span className="text-xs text-muted-foreground">{p.label}</span>
+              <div key={p.label} className="flex flex-col items-center gap-2">
+                <Preview name={name} staged={staged} logo={logo} size={p.size} radius={p.radius} />
+                <span className="lbl">{p.label}</span>
               </div>
             ))}
-            <p className="ml-auto max-w-44 text-right text-xs text-muted-foreground">
-              {staged?.kind === "file" ? staged.file.name : staged?.kind === "icon" ? `dashboard-icons: ${staged.name}` : logo ? "Current logo" : `No logo yet: showing “${monogram(name)}”`}
-            </p>
+            <span className="ml-auto max-w-[190px] text-right" style={{ fontSize: 12.5, color: "var(--faint)" }}>{note}</span>
           </div>
 
           <label
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files[0]); }}
-            className={cn("flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed p-6 text-center transition-colors hover:border-foreground/30", dragging && "border-brand bg-brand-soft/40")}
+            className="flex cursor-pointer flex-col items-center gap-2 text-center focus-within:outline-2 focus-within:outline-[var(--orange)]"
+            style={{ padding: 26, borderRadius: 18, border: `1.5px dashed ${dragging ? "var(--orange)" : "var(--line2)"}`, background: dragging ? "var(--orange-soft)" : undefined }}
           >
-            <span className="grid size-10 place-items-center rounded-xl bg-orange-soft text-orange"><UploadIcon className="size-5" /></span>
-            <span className="text-sm font-medium">Drop an image here, or <span className="text-brand underline">browse</span></span>
-            <span className="text-xs text-muted-foreground">SVG, PNG, WebP or JPEG · square works best · up to 1 MB</span>
+            <span className="grid place-items-center" style={{ width: 46, height: 46, borderRadius: 14, background: "var(--orange-soft)", color: "var(--orange-tx)" }}>
+              <UploadIcon className="i" aria-hidden="true" />
+            </span>
+            <span style={{ fontWeight: 500 }}>Drop an image here, or <span style={{ color: "var(--orange-tx)" }}>browse</span></span>
+            <span style={{ fontSize: 12.5, color: "var(--faint)" }}>SVG, PNG, WebP or JPEG · square works best · up to 1 MB</span>
             <input ref={fileInput} type="file" accept={ACCEPT} className="sr-only" onChange={(e) => pickFile(e.target.files?.[0])} />
           </label>
 
           {iconSearch && (
-            <div className="grid gap-2">
-              <label className="relative block">
-                <span className="sr-only">Search dashboard-icons</span>
-                <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <div className="flex flex-col gap-2.5">
+              <span className="lbl">Or use an icon from dashboard-icons</span>
+              <label className="flex items-center gap-2.5" style={{ minHeight: 46, padding: "0 14px", borderRadius: 14, border: "1px solid var(--line2)", background: "var(--page)", color: "var(--faint)" }}>
+                <SearchIcon className="i" aria-hidden="true" />
+                <span className="sr-only">Search icons</span>
                 <input
+                  type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Or search dashboard-icons: n8n, cloudflare, wordpress…"
-                  className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  placeholder="Search app and service icons"
+                  className="min-w-0 flex-1 border-0 bg-transparent outline-none"
+                  style={{ font: "inherit", color: "var(--text)" }}
                 />
               </label>
-              {query.trim().length >= 2 && (
-                <div className="flex max-h-36 flex-wrap gap-2 overflow-auto">
-                  {hits.map((h) => (
-                    <button
-                      key={h.name}
-                      type="button"
-                      onClick={() => setStaged({ kind: "icon", name: h.name, url: h.previewUrl })}
-                      aria-pressed={staged?.kind === "icon" && staged.name === h.name}
-                      className="flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-xs hover:border-foreground/30 aria-pressed:border-brand aria-pressed:bg-brand-soft/50"
-                    >
+              <div className="flex max-h-[132px] flex-wrap gap-2 overflow-auto" aria-live="polite">
+                {hits.map((h) => (
+                  <button
+                    key={h.name}
+                    type="button"
+                    onClick={() => setStaged({ kind: "icon", name: h.name, url: h.previewUrl })}
+                    aria-pressed={staged?.kind === "icon" && staged.name === h.name}
+                    className="pill"
+                    style={{ minHeight: 38, padding: "0 12px 0 6px" }}
+                  >
+                    <span className="grid place-items-center rounded-full bg-white" style={{ width: 26, height: 26 }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={h.previewUrl} alt="" className="size-6 rounded-full bg-white object-contain p-0.5" loading="lazy" />
-                      {h.name}
-                    </button>
-                  ))}
-                  {searchError && <p className="text-xs text-destructive">{searchError}</p>}
-                  {!searching && !searchError && hits.length === 0 && <p className="text-xs text-muted-foreground">No icons match “{query.trim()}”.</p>}
-                  {searching && hits.length === 0 && <p className="text-xs text-muted-foreground">Searching…</p>}
-                </div>
-              )}
+                      <img src={h.previewUrl} alt="" className="logo" style={{ width: 16, height: 16 }} loading="lazy" />
+                    </span>
+                    {h.name}
+                  </button>
+                ))}
+                {searchError && <p className="m-0 text-[12.5px]" style={{ color: "var(--red-tx)" }}>{searchError}</p>}
+                {!searching && !searchError && hits.length === 0 && query.trim().length >= 2 && (
+                  <p className="m-0 text-[12.5px]" style={{ color: "var(--faint)" }}>No icons match “{query.trim()}”.</p>
+                )}
+                {searching && hits.length === 0 && <p className="m-0 text-[12.5px]" style={{ color: "var(--faint)" }}>Searching…</p>}
+              </div>
             </div>
           )}
 
-          <DialogFooter className="items-center gap-2 sm:justify-between">
-            {logo ? (
-              <Button variant="ghost" className="text-destructive" onClick={() => setStaged({ kind: "remove" })} disabled={saving}>Remove logo</Button>
-            ) : (
-              <span className="text-xs text-muted-foreground">{target.kind === "organization" ? "Owners and admins can change this." : "Editors can change this."}</span>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span style={{ fontSize: 12.5, color: "var(--faint)" }}>{target.kind === "organization" ? "Owners and admins can change this." : "Editors can change this."}</span>
+            <span className="flex-1" />
+            {logo && (
+              <button type="button" className={cn("pill bad")} aria-pressed={staged?.kind === "remove"} onClick={() => setStaged({ kind: "remove" })} disabled={saving}>
+                Remove
+              </button>
             )}
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
-              <Button onClick={save} disabled={saving || !staged}>{saving ? "Saving…" : staged?.kind === "remove" ? "Remove" : "Save logo"}</Button>
-            </div>
-          </DialogFooter>
+            <DialogClose className="pill" disabled={saving}>Cancel</DialogClose>
+            <button type="button" className="pill solid" onClick={save} disabled={saving || !staged}>
+              {saving ? "Saving…" : staged?.kind === "remove" ? "Remove logo" : "Save logo"}
+            </button>
+          </div>
         </DialogContent>
       </Dialog>
     </>
   );
 }
-

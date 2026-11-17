@@ -1,117 +1,203 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { LayoutDashboardIcon } from "lucide-react";
-import { listDashboards, listOrganizations, listProducts, searchResources } from "@command/core";
-import { schema } from "@command/db";
+import { notFound, redirect } from "next/navigation";
+import { getPendingByOrg, listDashboardSummaries, listOrgMembers, listProducts, searchResources } from "@command/core";
+import { Chip, NotchArrow, PageBody, PageHeader, SectionHead, Stat } from "@/components/cmd/primitives";
+import { DashboardCard } from "@/components/dashboard/dashboard-card";
+import { PendingBanner } from "@/components/dashboard/pending-banner";
+import { TYPE_LABEL, TypeIcon, hostOf, safeHref } from "@/components/dashboard/resource-type";
 import { AddResourceButton, CreateDashboardButton, CreateProductButton } from "@/components/forms/org-forms";
-import { EntityLogo } from "@/components/logo";
 import { LogoButton } from "@/components/logo-editor";
-import { ResourceList } from "@/components/resource-row";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { OrgScope } from "@/components/shell/org-scope";
+import { TodayStrip } from "@/components/shell/today-strip";
+import { TopBar } from "@/components/shell/top-bar";
 import { iconSearchEnabled } from "@/lib/icon-search";
-import { requireContext } from "@/lib/session";
+import { getShellData } from "@/lib/shell-data";
 
-export default async function OrgPage({ params }: { params: Promise<{ orgId: string }> }) {
-  const { orgId } = await params;
-  const { ctx, db } = await requireContext();
-  const org = (await listOrganizations(db, ctx)).find((o) => o.id === orgId);
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const ROLE_LABEL: Record<string, string> = { owner: "Owner", admin: "Admin", editor: "Editor", member: "Member", viewer: "Viewer" };
+
+/**
+ * An organization. With dashboards, it opens the first one (that's the
+ * organization's home in the design); `?view=overview` always shows this
+ * overview: dashboards, products, resources and members, with the forms to
+ * create them.
+ */
+export default async function OrgPage({ params, searchParams }: { params: Promise<{ orgId: string }>; searchParams: Promise<{ view?: string }> }) {
+  const [{ orgId }, { view }] = await Promise.all([params, searchParams]);
+  const { ctx, db, session, orgs, summary } = await getShellData();
+  const org = orgs.find((o) => o.id === orgId);
   if (!org) notFound();
 
+  const dashboards = await listDashboardSummaries(db, ctx, orgId);
+  if (view !== "overview" && dashboards.length) redirect(`/d/${dashboards[0]!.id}`);
+
   const canOrganize = ctx.can("resource:organize", orgId);
-  const canEdit = ctx.can("dashboard:write", orgId);
-  const [products, dashboards, resources, members] = await Promise.all([
+  const canEditDashboards = ctx.can("dashboard:write", orgId);
+  const [products, resources, members, pendingAll] = await Promise.all([
     listProducts(db, ctx, orgId),
-    listDashboards(db, ctx, orgId),
     searchResources(db, ctx, { organizationId: orgId, limit: 200 }),
-    db
-      .select({ id: schema.member.id, role: schema.member.role, name: schema.user.name, username: schema.user.username })
-      .from(schema.member)
-      .innerJoin(schema.user, eq(schema.user.id, schema.member.userId))
-      .where(eq(schema.member.organizationId, orgId)),
+    listOrgMembers(db, ctx, orgId),
+    getPendingByOrg(db, ctx),
   ]);
+  const pending = pendingAll[orgId];
   const productNames = Object.fromEntries(products.map((p) => [p.id, p.name]));
+  const counts = summary.orgs[orgId] ?? { resources: resources.total, products: products.length, rules: 0, dashboards: dashboards.length, connections: 0 };
+  const anyPending = !!pending?.proposals.length;
+  const badge = (n: number) => (n > 0 ? { badge: `+${n}`, tone: "hot" as const } : { badge: anyPending ? "±0" : undefined, tone: "default" as const });
+  const iconSearch = iconSearchEnabled();
 
   return (
-    <div className="grid gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <LogoButton target={{ kind: "organization", id: orgId }} name={org.name} logo={org.logo} canEdit={ctx.can("org:update", orgId)} iconSearch={iconSearchEnabled()} size={56} />
-          <div>
-            <p className="text-sm text-muted-foreground">Organization</p>
-            <h1 className="text-2xl font-semibold tracking-tight">{org.name}</h1>
-          </div>
+    <>
+      <OrgScope orgId={orgId} />
+      <TopBar>
+        <TodayStrip organizationId={orgId} />
+      </TopBar>
+      <PageHeader
+        stats={
+          <>
+            <Stat value={counts.resources} {...badge(pending?.newResources ?? 0)} label="Resources" />
+            <Stat value={counts.products} {...badge(pending?.products ?? 0)} label="Products" />
+            <Stat value={counts.rules} {...badge(pending?.rules ?? 0)} label="Rules" />
+          </>
+        }
+      >
+        <LogoButton target={{ kind: "organization", id: orgId }} name={org.name} logo={org.logo} canEdit={ctx.can("org:update", orgId)} iconSearch={iconSearch} size={60} />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h1 className="disp m-0 truncate" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>{org.name}</h1>
+          <span className="text-[13px]" style={{ color: "var(--muted)" }}>
+            {ROLE_LABEL[org.role] ?? org.role} · {plural(members.length, "member")} · {plural(dashboards.length, "dashboard")}
+          </span>
         </div>
         <div className="flex flex-wrap gap-2">
-          {canOrganize && <CreateProductButton organizationId={orgId} />}
-          {canEdit && <CreateDashboardButton organizationId={orgId} />}
-          {canOrganize && <AddResourceButton organizationId={orgId} products={products} />}
+          {canEditDashboards && <CreateDashboardButton organizationId={orgId} organizationName={org.name} style={dashboards.length ? "sm" : "solid"} />}
+          {canOrganize && <CreateProductButton organizationId={orgId} style="sm" />}
+          {canOrganize && <AddResourceButton organizationId={orgId} products={products} style="sm" />}
         </div>
-      </header>
+      </PageHeader>
 
-      <Tabs defaultValue="overview">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="resources">Resources <span className="text-muted-foreground">{resources.total}</span></TabsTrigger>
-          <TabsTrigger value="members">Members <span className="text-muted-foreground">{members.length}</span></TabsTrigger>
-        </TabsList>
+      <PageBody>
+        {pending && <PendingBanner pending={pending} orgName={org.name} productIds={new Set(products.map((p) => p.id))} />}
 
-        <TabsContent value="overview" className="mt-6 grid gap-8">
-          <section className="grid gap-3">
-            <h2 className="text-sm font-medium text-muted-foreground">Dashboards</h2>
-            {dashboards.length ? (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {dashboards.map((d) => (
-                  <Link key={d.id} href={`/d/${d.id}`} className="flex items-center gap-3 rounded-xl border bg-card p-4 hover:border-foreground/30">
-                    <LayoutDashboardIcon className="size-5 text-muted-foreground" />
-                    <div>
-                      <div className="font-medium">{d.title}</div>
-                      <div className="text-xs text-muted-foreground">Revision {d.revision}</div>
+        <section aria-labelledby="sec-dash" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SectionHead id="sec-dash" count={dashboards.length || undefined}>Dashboards</SectionHead>
+          </div>
+          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
+            {dashboards.map((d) => <DashboardCard key={d.id} d={d} org={org} you={session.user.id} />)}
+            {dashboards.length === 0 && (
+              <div className="flex flex-col items-start justify-center gap-3 p-6" style={{ minHeight: 196, borderRadius: 22, border: "1.5px dashed var(--line2)", gridColumn: "1 / -1" }}>
+                <span className="disp" style={{ fontSize: 20, fontWeight: 500 }}>No dashboards yet</span>
+                <span className="text-[13px]" style={{ color: "var(--muted)" }}>
+                  {canEditDashboards
+                    ? "Start from a template built from this organization's catalog: health charts, then a section per product. Or ask your AI to design one."
+                    : "Someone who can edit dashboards here can create one."}
+                </span>
+                {canEditDashboards && <CreateDashboardButton organizationId={orgId} organizationName={org.name} style="solid" label="Create from a template" />}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section aria-labelledby="sec-products" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SectionHead id="sec-products" count={products.length || undefined}>Products</SectionHead>
+          </div>
+          {products.length ? (
+            <div className="g12">
+              {products.map((p) => {
+                const items = resources.items.filter((r) => r.productId === p.id);
+                const proposed = (pending?.resources ?? []).filter((r) => r.productId === p.id && r.currentProductId !== p.id);
+                return (
+                  <article key={p.id} className="nc flex flex-col gap-[18px] p-5" style={{ gridColumn: "span 6" }} aria-labelledby={`p-${p.id}`}>
+                    <NotchArrow href={`/p/${p.id}`} label={`Open ${p.name}`} />
+                    <LogoButton target={{ kind: "product", id: p.id }} name={p.name} logo={p.logo} canEdit={canOrganize} iconSearch={iconSearch} size={52} />
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <h3 id={`p-${p.id}`} className="disp m-0 truncate" style={{ fontSize: 25, fontWeight: 500 }}>
+                        <Link href={`/p/${p.id}`} className="hover:underline">{p.name}</Link>
+                      </h3>
+                      <span className="line-clamp-2" style={{ color: "var(--muted)" }}>{p.description || `Product at ${org.name}`}</span>
                     </div>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                This organization has no dashboards yet. {canEdit ? "Create one from a template, or ask your AI to design one." : ""}
-              </p>
-            )}
-          </section>
-          <section className="grid gap-3">
-            <h2 className="text-sm font-medium text-muted-foreground">Products</h2>
-            {products.length ? (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {products.map((p) => (
-                  <Link key={p.id} href={`/p/${p.id}`} className="rounded-xl border bg-card p-4 hover:border-foreground/30">
-                    <div className="flex items-center gap-2 font-medium"><EntityLogo name={p.name} logo={p.logo} size={28} />{p.name}</div>
-                    <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">{p.description || `${p.resourceCount} resources`}</div>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">No products yet. Products group the domains, apps and servers behind one thing you build.</p>
-            )}
-          </section>
-        </TabsContent>
+                    <div className="mt-auto flex flex-col gap-2">
+                      <span className="lbl">Resources</span>
+                      <span className="flex flex-wrap gap-1.5">
+                        {items.slice(0, 5).map((r) => <Link key={r.id} href={`/r/${r.id}`} className="chip hover:text-[var(--text)]">{r.displayName}</Link>)}
+                        {items.length > 5 && <Chip>+{items.length - 5} more</Chip>}
+                        {proposed.map((r) => (
+                          <Link key={`${r.changeSetId}-${r.resourceId ?? r.displayName}`} href={r.reviewPath} className="chip hot" style={{ border: "1px dashed var(--orange-line)" }}>+ {r.displayName}</Link>
+                        ))}
+                        {items.length === 0 && proposed.length === 0 && <Chip>None yet</Chip>}
+                      </span>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="m-0 p-6 text-center" style={{ borderRadius: 22, border: "1.5px dashed var(--line2)", color: "var(--muted)" }}>
+              No products yet. Products group the domains, apps and servers behind one thing you build.
+            </p>
+          )}
+        </section>
 
-        <TabsContent value="resources" className="mt-6">
-          <ResourceList resources={resources.items} productNames={productNames} orgNames={{ [orgId]: org.name }} empty="No resources yet. Add one, or connect your AI to organize what your connectors discover." />
-        </TabsContent>
+        <section aria-labelledby="sec-res" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SectionHead id="sec-res" count={resources.total || undefined}>Resources</SectionHead>
+          </div>
+          {resources.items.length ? (
+            <div className="card overflow-x-auto">
+              <table className="tbl">
+                <thead>
+                  <tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Product</th><th scope="col" className="hidden md:table-cell">Address</th></tr>
+                </thead>
+                <tbody>
+                  {resources.items.map((r) => {
+                    const href = safeHref(r.url);
+                    return (
+                      <tr key={r.id}>
+                        <td>
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span className="ri"><TypeIcon type={r.type} /></span>
+                            <Link href={`/r/${r.id}`} className="truncate font-medium hover:underline">{r.displayName}</Link>
+                            {r.status === "missing" && <Chip tone="warn" size="xs">Missing</Chip>}
+                          </span>
+                        </td>
+                        <td style={{ color: "var(--muted)" }}>{TYPE_LABEL[r.type] ?? r.type}</td>
+                        <td>{r.productId ? <Link href={`/p/${r.productId}`} className="hover:underline">{productNames[r.productId]}</Link> : <span style={{ color: "var(--faint)" }}>None</span>}</td>
+                        <td className="mono hidden max-w-[280px] truncate md:table-cell" style={{ color: "var(--faint)" }}>{href ? hostOf(href) : "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="m-0 p-6 text-center" style={{ borderRadius: 22, border: "1.5px dashed var(--line2)", color: "var(--muted)" }}>
+              No resources yet. Add one, or connect your AI to organize what your connections discover.
+            </p>
+          )}
+        </section>
 
-        <TabsContent value="members" className="mt-6 grid gap-4">
-          <p className="text-sm text-muted-foreground">Members and roles come from this organization's entry in command.yaml.</p>
-          <ul className="divide-y rounded-xl border bg-card">
-            {members.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-                <span className="grid size-8 place-items-center rounded-full bg-muted text-xs font-medium">{m.name.slice(0, 1).toUpperCase()}</span>
-                <div className="min-w-0 flex-1"><div className="font-medium">{m.name}</div><div className="truncate font-mono text-xs text-muted-foreground">{m.username}</div></div>
-                <Badge variant="secondary" className="capitalize">{m.role}</Badge>
+        <section aria-labelledby="sec-members" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SectionHead id="sec-members" count={members.length}>Members</SectionHead>
+            <span className="text-[13px]" style={{ color: "var(--muted)" }}>From command.yaml</span>
+          </div>
+          <ul className="card m-0 list-none p-0">
+            {members.map((m, i) => (
+              <li key={m.id} className="flex items-center gap-3 px-[18px] py-3" style={i ? { borderTop: "1px solid var(--line)" } : undefined}>
+                <span className="grid size-9 flex-none place-items-center rounded-full text-[13px] font-semibold" style={{ background: "var(--card2)" }} aria-hidden="true">
+                  {m.name.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-medium">{m.name}{m.userId === session.user.id ? " (you)" : ""}</span>
+                  <span className="mono truncate" style={{ color: "var(--faint)" }}>{m.username}</span>
+                </span>
+                <Chip>{ROLE_LABEL[m.role] ?? m.role}</Chip>
               </li>
             ))}
           </ul>
-        </TabsContent>
-      </Tabs>
-    </div>
+        </section>
+      </PageBody>
+    </>
   );
 }

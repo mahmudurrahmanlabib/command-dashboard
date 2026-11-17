@@ -4,7 +4,7 @@
  * sets, AC-11 one authorization path, plus 18.4 security cases.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createDb, newId, schema, type Database } from "@command/db";
 import {
   AuthContext,
@@ -247,7 +247,8 @@ describe("rules", () => {
 
 describe("audit (FR-RBAC-007)", () => {
   it("records AI-originated writes with the client identity", async () => {
-    const rows = await db.select().from(schema.auditEvent).where(eq(schema.auditEvent.action, "resource.assigned"));
+    // People can assign by hand too (via "ui"), so look at the AI-originated rows only.
+    const rows = await db.select().from(schema.auditEvent).where(and(eq(schema.auditEvent.action, "resource.assigned"), eq(schema.auditEvent.via, "mcp")));
     expect(rows.length).toBeGreaterThan(0);
     expect(rows[0]!.actorClientId).toBe("client_test");
     expect(rows[0]!.via).toBe("mcp");

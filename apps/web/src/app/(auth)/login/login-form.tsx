@@ -1,9 +1,8 @@
 "use client";
 import { useState, useTransition } from "react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { ShieldCheckIcon } from "lucide-react";
+import { AUTH_BOX, AuthTitle, Brand, FormError, authErrorText } from "@/components/auth/auth-bits";
+import { CODE_LENGTH, CodeInput, emptyCode } from "@/components/auth/code-input";
 import { authClient } from "@/lib/auth-client";
 
 /**
@@ -17,9 +16,7 @@ export function LoginForm({ isOAuth }: { isOAuth: boolean }) {
   const [step, setStep] = useState<"password" | "code">("password");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [useBackup, setUseBackup] = useState(false);
-  const [trustDevice, setTrustDevice] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const done = (url?: string) => {
     if (isOAuth) {
@@ -30,72 +27,137 @@ export function LoginForm({ isOAuth }: { isOAuth: boolean }) {
     window.location.href = "/";
   };
 
-  if (step === "code") {
-    return (
-      <form
-        className="grid gap-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          start(async () => {
-            const res = useBackup
-              ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice })
-              : await authClient.twoFactor.verifyTotp({ code: code.replace(/\s/g, ""), trustDevice });
-            if (res.error) return void toast.error(res.error.message ?? "That code didn't work");
-            done();
-          });
-        }}
-      >
-        <div className="grid gap-2">
-          <Label htmlFor="code">{useBackup ? "Backup code" : "Code from your authenticator app"}</Label>
-          <Input
-            id="code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            inputMode={useBackup ? "text" : "numeric"}
-            autoComplete="one-time-code"
-            pattern={useBackup ? undefined : "[0-9 ]{6,7}"}
-            placeholder={useBackup ? "xxxxx-xxxxx" : "123 456"}
-            className="font-mono tracking-widest"
-            required
-            autoFocus
-          />
-        </div>
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          <input type="checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)} className="size-4" />
-          Don't ask again on this device for 30 days
-        </label>
-        <Button type="submit" disabled={pending}>{pending ? "Checking…" : "Verify"}</Button>
-        <button type="button" className="text-center text-xs text-muted-foreground underline" onClick={() => { setUseBackup(!useBackup); setCode(""); }}>
-          {useBackup ? "Use your authenticator app instead" : "Lost your device? Use a backup code"}
-        </button>
-      </form>
-    );
-  }
+  if (step === "code") return <CodeStep onDone={() => done()} />;
 
   return (
     <form
-      className="grid gap-4"
+      className={AUTH_BOX}
+      aria-labelledby="signin-h"
       onSubmit={(e) => {
         e.preventDefault();
+        setError(null);
         start(async () => {
           const res = await authClient.signIn.username({ username: username.trim().toLowerCase(), password });
-          if (res.error) return void toast.error(res.error.message ?? "Couldn't sign in");
+          if (res.error) return void setError(authErrorText(res.error, "Couldn’t sign in."));
           const data = res.data as { url?: string; twoFactorRedirect?: boolean } | null;
           if (data?.twoFactorRedirect) return void setStep("code");
           done(data?.url);
         });
       }}
     >
-      <div className="grid gap-2">
-        <Label htmlFor="username">Username</Label>
-        <Input id="username" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} required autoFocus />
+      <Brand />
+      <AuthTitle id="signin-h" title={isOAuth ? "Sign in to connect your AI" : "Sign in"}>
+        {isOAuth
+          ? "An AI assistant wants to connect to your Command. You’ll choose what it can do next."
+          : "Use the username and password from your command.yaml entry."}
+      </AuthTitle>
+      <div className="field">
+        <label htmlFor="username">Username</label>
+        <input
+          id="username"
+          name="username"
+          className="inp mono"
+          style={{ fontSize: 14 }}
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          required
+          autoFocus
+        />
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor="password">Password</Label>
-        <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+      <div className="field">
+        <label htmlFor="password">Password</label>
+        <input id="password" name="password" className="inp" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
       </div>
-      <Button type="submit" disabled={pending}>{pending ? "Signing in…" : isOAuth ? "Sign in and continue" : "Sign in"}</Button>
-      <p className="text-center text-xs text-muted-foreground">Accounts are set up in command.yaml by whoever runs Command.</p>
+      <FormError>{error}</FormError>
+      <button className="btn" type="submit" disabled={pending}>
+        {pending ? "Signing in…" : isOAuth ? "Sign in and continue" : "Sign in"}
+      </button>
+      <p className="m-0 text-center" style={{ fontSize: 12.5, color: "var(--faint)" }}>Accounts are set up in command.yaml by whoever runs Command.</p>
+    </form>
+  );
+}
+
+/** Step 2, only when two-factor is on: six digits from the authenticator app, or a backup code. */
+function CodeStep({ onDone }: { onDone: () => void }) {
+  const [pending, start] = useTransition();
+  const [useBackup, setUseBackup] = useState(false);
+  const [digits, setDigits] = useState(emptyCode);
+  const [backupCode, setBackupCode] = useState("");
+  const [trustDevice, setTrustDevice] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <form
+      className={AUTH_BOX}
+      aria-labelledby="code-h"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        const code = digits.join("");
+        if (!useBackup && code.length < CODE_LENGTH) return void setError("Enter all 6 digits.");
+        start(async () => {
+          const res = useBackup
+            ? await authClient.twoFactor.verifyBackupCode({ code: backupCode.trim(), trustDevice })
+            : await authClient.twoFactor.verifyTotp({ code, trustDevice });
+          if (res.error) {
+            setError(authErrorText(res.error, "That code didn’t work."));
+            if (!useBackup) setDigits(emptyCode());
+            return;
+          }
+          onDone();
+        });
+      }}
+    >
+      <span className="grid place-items-center" style={{ width: 48, height: 48, borderRadius: 14, background: "var(--violet-soft)", color: "var(--violet-tx)" }}>
+        <ShieldCheckIcon className="i" style={{ width: 22, height: 22 }} aria-hidden="true" />
+      </span>
+      {useBackup ? (
+        <AuthTitle id="code-h" title="Use a backup code">One of the 10 codes you saved when you turned on two-factor. Each works once.</AuthTitle>
+      ) : (
+        <AuthTitle id="code-h" title="Enter your code">From your authenticator app.</AuthTitle>
+      )}
+      {useBackup ? (
+        <div className="field">
+          <label htmlFor="backup-code">Backup code</label>
+          <input
+            id="backup-code"
+            className="inp mono"
+            style={{ fontSize: 15, letterSpacing: ".08em" }}
+            value={backupCode}
+            onChange={(e) => setBackupCode(e.target.value)}
+            placeholder="xxxxx-xxxxx"
+            autoComplete="one-time-code"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            autoFocus
+          />
+        </div>
+      ) : (
+        <CodeInput digits={digits} onChange={setDigits} autoFocus disabled={pending} />
+      )}
+      <label className="flex items-center gap-2.5" style={{ fontSize: 13, color: "var(--muted)" }}>
+        <input type="checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)} style={{ width: 18, height: 18, accentColor: "var(--orange)", margin: 0 }} />
+        Don’t ask again on this device for 30 days
+      </label>
+      <FormError>{error}</FormError>
+      <button className="btn" type="submit" disabled={pending}>{pending ? "Checking…" : "Verify"}</button>
+      <button
+        type="button"
+        className="self-center border-0 bg-transparent p-0 hover:underline"
+        style={{ color: "var(--orange-tx)", fontWeight: 500, fontSize: 13 }}
+        onClick={() => {
+          setUseBackup(!useBackup);
+          setError(null);
+          setBackupCode("");
+          setDigits(emptyCode());
+        }}
+      >
+        {useBackup ? "Use your authenticator app instead" : "Lost your device? Use a backup code"}
+      </button>
     </form>
   );
 }

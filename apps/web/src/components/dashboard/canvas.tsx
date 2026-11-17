@@ -1,24 +1,29 @@
 "use client";
+/**
+ * The organization dashboard (design: "1 · Dashboard"). Viewing: outlined
+ * section titles with a chevron to collapse each one (a one-line summary
+ * stands in), widgets on a 12-column grid. Editing: the same sections on
+ * react-grid-layout, where widgets can be dragged, resized, moved between
+ * sections and removed, then saved with optimistic concurrency.
+ */
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout as RglLayout } from "react-grid-layout";
-import Link from "next/link";
 import { CheckIcon, ChevronDownIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { Layout, LayoutInput, ResourceRow, Section, Widget, WidgetData } from "@command/core";
 import { saveLayoutAction } from "@/app/actions";
-import { WidgetBody, sectionSummary, widgetTitle } from "@/components/dashboard/widgets";
+import { Chip, PageBody, PageHeader, SectionHead } from "@/components/cmd/primitives";
+import { HEALTH_TYPES, WidgetView, sectionCount, sectionSummary, type DashboardExtras } from "@/components/dashboard/widgets";
+import { TYPE_LABEL } from "@/components/dashboard/resource-type";
+import { RangePills } from "@/components/home/range-pills";
 import { LogoButton } from "@/components/logo-editor";
-import { TYPE_LABEL } from "@/components/resource-bits";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-
-const HEALTH_TYPES = new Set(["uptime", "issues", "domain-expiry", "hosting"]);
 
 type WidgetDef = { type: string; title: string; description: string; needsResourceId: boolean; defaultSize: { w: number; h: number }; minSize: { w: number; h: number }; maxSize: { w: number; h: number } };
 
@@ -32,10 +37,22 @@ type Props = {
   widgetDefs: WidgetDef[];
   orgResources: ResourceRow[];
   products: { id: string; name: string }[];
+  extras: DashboardExtras;
+  /** "you", a person's name, or null when nobody has saved it yet. */
+  editedBy: string | null;
+  /** Header stats, rendered on the server. */
+  stats?: React.ReactNode;
+  /** The pending-proposal banner, when a change set touches this organization. */
+  banner?: React.ReactNode;
+  range: { days: number; path: string };
 };
+
+const ROW = 52;
+const GAP = 16;
 
 let tempCounter = 0;
 const tempId = (p: "sec" | "wid") => `tmp-${p}-${Date.now().toString(36)}${(tempCounter++).toString(36)}`;
+const byPosition = (a: Widget, b: Widget) => a.position.y - b.position.y || a.position.x - b.position.x;
 
 export function DashboardCanvas(props: Props) {
   const router = useRouter();
@@ -55,7 +72,7 @@ export function DashboardCanvas(props: Props) {
     return { ...props.data, resources };
   }, [props.data, props.orgResources]);
 
-  const singleColumn = mounted && width < 640;
+  const narrow = mounted && width < 640;
 
   // Collapsed sections are a per-viewer preference, kept in this browser.
   const storageKey = `command:dashboard:${props.dashboard.id}:collapsed`;
@@ -89,6 +106,17 @@ export function DashboardCanvas(props: Props) {
     }));
   };
 
+  const startEditing = () => {
+    setDraft(props.layout);
+    setTitle(props.dashboard.title);
+    setEditing(true);
+  };
+  const cancel = () => {
+    setDraft(props.layout);
+    setTitle(props.dashboard.title);
+    setEditing(false);
+  };
+
   const save = () =>
     start(async () => {
       const input: LayoutInput = {
@@ -110,139 +138,177 @@ export function DashboardCanvas(props: Props) {
       };
       const res = await saveLayoutAction(props.dashboard.id, props.dashboard.revision, input, title);
       if (!res.ok) return void toast.error(res.error, { action: { label: "Reload", onClick: () => router.refresh() } });
-      toast.success("Dashboard saved");
+      toast.success("Layout saved");
       setEditing(false);
       router.refresh();
     });
 
   const sections = layout.sections;
+  const subtitle = [
+    props.dashboard.title !== props.org.name ? props.dashboard.title : null,
+    `${sections.length} section${sections.length === 1 ? "" : "s"}`,
+    props.editedBy ? `edited by ${props.editedBy}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <div className="grid gap-6" ref={containerRef}>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-4">
-          <LogoButton target={{ kind: "organization", id: props.org.id }} name={props.org.name} logo={props.org.logo} canEdit={props.org.canEditLogo} iconSearch={props.iconSearch} size={52} />
-          <div className="grid min-w-0 gap-0.5">
-            <h1 className="truncate text-2xl font-semibold tracking-tight">
-              <Link href={`/o/${props.org.id}`} className="hover:underline">{props.org.name}</Link>
-            </h1>
-            {editing ? (
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 max-w-xs text-sm" aria-label="Dashboard title" />
-            ) : (
-              <p className="truncate text-sm text-muted-foreground">{props.dashboard.title} · {sections.length} section{sections.length === 1 ? "" : "s"}</p>
-            )}
-          </div>
+    <div ref={containerRef} className="min-w-0">
+      <PageHeader stats={props.stats}>
+        <LogoButton
+          target={{ kind: "organization", id: props.org.id }}
+          name={props.org.name}
+          logo={props.org.logo}
+          canEdit={props.org.canEditLogo}
+          iconSearch={props.iconSearch}
+          size={60}
+        />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h1 className="disp m-0 truncate" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>
+            <Link href={`/o/${props.org.id}?view=overview`} className="hover:underline" title={`${props.org.name}: dashboards, products, resources and members`}>{props.org.name}</Link>
+          </h1>
+          {editing ? (
+            <label className="flex items-center gap-2 text-[13px]" style={{ color: "var(--muted)" }}>
+              <span className="sr-only">Dashboard title</span>
+              <input value={title} onChange={(e) => setTitle(e.target.value)} className="inp" style={{ height: 34, borderRadius: 10, maxWidth: 260 }} />
+            </label>
+          ) : (
+            <span className="truncate text-[13px]" style={{ color: "var(--muted)" }}>{subtitle}</span>
+          )}
         </div>
-        {props.canEdit && (
-          <div className="flex gap-2">
-            {editing ? (
-              <>
-                <Button variant="ghost" onClick={() => { setDraft(props.layout); setTitle(props.dashboard.title); setEditing(false); }} disabled={saving}><XIcon /> Cancel</Button>
-                <Button onClick={save} disabled={saving}><CheckIcon /> {saving ? "Saving…" : "Save"}</Button>
-              </>
-            ) : (
-              <Button variant="outline" onClick={() => { setDraft(props.layout); setEditing(true); }}><PencilIcon /> Edit</Button>
-            )}
+        {props.canEdit &&
+          (editing ? (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="pill" onClick={cancel} disabled={saving}><XIcon aria-hidden="true" />Cancel</button>
+              <button type="button" className="pill solid" onClick={save} disabled={saving}><CheckIcon aria-hidden="true" />{saving ? "Saving…" : "Save layout"}</button>
+            </div>
+          ) : (
+            <button type="button" className="pill solid" onClick={startEditing}><PencilIcon aria-hidden="true" />Edit layout</button>
+          ))}
+      </PageHeader>
+
+      <PageBody>
+        {props.banner}
+
+        {sections.length === 0 && !editing && (
+          <div className="card p-10 text-center">
+            <p className="disp m-0 text-xl" style={{ fontWeight: 500 }}>This dashboard is empty</p>
+            <p className="m-0 mt-1" style={{ color: "var(--muted)" }}>
+              {props.canEdit ? "Edit the layout to add sections and widgets, or ask your AI to design it." : "Nobody has added anything here yet."}
+            </p>
           </div>
         )}
-      </header>
 
-      {sections.length === 0 && !editing && (
-        <div className="rounded-xl border border-dashed p-10 text-center">
-          <p className="font-medium">This dashboard is empty</p>
-          <p className="mt-1 text-sm text-muted-foreground">Edit it to add widgets, or ask your AI to design it.</p>
-        </div>
-      )}
+        {sections.map((section) => {
+          const widgets = layout.widgets.filter((w) => w.sectionId === section.id).sort(byPosition);
+          const isClosed = !editing && collapsed[section.id];
+          const hasRange = widgets.some((w) => w.type === "uptime" || w.type === "issues");
+          return (
+            <section key={section.id} className="flex flex-col gap-4" aria-labelledby={`h-${section.id}`}>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {editing ? (
+                  <>
+                    <input
+                      id={`h-${section.id}`}
+                      value={section.title}
+                      aria-label="Section title"
+                      onChange={(e) => setDraft((d) => ({ ...d, sections: d.sections.map((s) => (s.id === section.id ? { ...s, title: e.target.value } : s)) }))}
+                      className="shead bg-transparent outline-none focus:border-[var(--orange-line)]"
+                      style={{ color: "var(--text)", width: Math.max(140, section.title.length * 11 + 48) }}
+                    />
+                    <div className="ml-auto flex gap-2">
+                      <button type="button" className="pill sm" onClick={() => setAdding(section.id)}><PlusIcon aria-hidden="true" />Widget</button>
+                      <button
+                        type="button"
+                        className="cbtn"
+                        style={{ width: 38, height: 38 }}
+                        aria-label={`Remove section ${section.title}`}
+                        onClick={() => setDraft((d) => ({ ...d, sections: d.sections.filter((s) => s.id !== section.id), widgets: d.widgets.filter((w) => w.sectionId !== section.id) }))}
+                      >
+                        <Trash2Icon className="i" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <SectionHead id={`h-${section.id}`} count={sectionCount(widgets)}>{section.title}</SectionHead>
+                    <button
+                      type="button"
+                      className="cbtn"
+                      style={{ width: 38, height: 38 }}
+                      onClick={() => toggleSection(section.id)}
+                      aria-expanded={!isClosed}
+                      aria-controls={`body-${section.id}`}
+                      aria-label={`${isClosed ? "Expand" : "Collapse"} ${section.title}`}
+                    >
+                      <ChevronDownIcon className="i" aria-hidden="true" style={{ transform: isClosed ? "rotate(-90deg)" : "none", transition: "transform .2s" }} />
+                    </button>
+                    {hasRange && !isClosed && <RangePills days={props.range.days} path={props.range.path} className="ml-auto" />}
+                  </>
+                )}
+              </div>
 
-      {sections.map((section) => {
-        const widgets = layout.widgets.filter((w) => w.sectionId === section.id);
-        return (
-          <section key={section.id} className="grid gap-3" aria-labelledby={`h-${section.id}`}>
-            <div className="flex items-center gap-2">
-              {editing ? (
-                <Input
-                  value={section.title}
-                  aria-label="Section title"
-                  onChange={(e) => setDraft((d) => ({ ...d, sections: d.sections.map((s) => (s.id === section.id ? { ...s, title: e.target.value } : s)) }))}
-                  className="h-8 max-w-xs text-sm font-medium"
-                />
-              ) : (
-                <>
-                  <h2 id={`h-${section.id}`} className="text-sm font-medium text-muted-foreground">{section.title}</h2>
-                  <button
-                    type="button"
-                    onClick={() => toggleSection(section.id)}
-                    aria-expanded={!collapsed[section.id]}
-                    aria-controls={`body-${section.id}`}
-                    aria-label={`${collapsed[section.id] ? "Expand" : "Collapse"} ${section.title}`}
-                    className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                  >
-                    <ChevronDownIcon className={cn("size-4 transition-transform", collapsed[section.id] && "-rotate-90")} />
-                  </button>
-                </>
-              )}
-              {editing && (
-                <div className="ml-auto flex gap-1">
-                  <Button size="sm" variant="outline" onClick={() => setAdding(section.id)}><PlusIcon /> Widget</Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Remove section ${section.title}`}
-                    onClick={() => setDraft((d) => ({ ...d, sections: d.sections.filter((s) => s.id !== section.id), widgets: d.widgets.filter((w) => w.sectionId !== section.id) }))}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                </div>
-              )}
-            </div>
-            <div id={`body-${section.id}`}>
-            {!editing && collapsed[section.id] ? (
-              <div className="flex flex-wrap gap-2">
-                {sectionSummary(widgets, data).map((c) => (
-                  <span key={c.label} className={cn("inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium", c.className)}>{c.label}</span>
-                ))}
-              </div>
-            ) : singleColumn || !mounted ? (
-              <div className="grid gap-3">
-                {[...widgets].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x).map((w) => (
-                  <WidgetCard key={w.id} widget={w} data={data} editing={editing} sections={sections} setDraft={setDraft} className="min-h-24" />
-                ))}
-              </div>
-            ) : (
-              <ReactGridLayout
-                width={width}
-                layout={widgets.map((w) => {
-                  const def = defs.get(w.type);
-                  return { i: w.id, ...w.position, minW: def?.minSize.w, minH: def?.minSize.h, maxW: def?.maxSize.w, maxH: def?.maxSize.h };
-                })}
-                gridConfig={{ cols: 12, rowHeight: 52, margin: [12, 12], containerPadding: [0, 0] }}
-                dragConfig={{ enabled: editing, cancel: ".no-drag" }}
-                resizeConfig={{ enabled: editing }}
-                compactor={verticalCompactor}
-                onLayoutChange={(l) => editing && updateSectionPositions(section.id, l)}
-              >
-                {widgets.map((w) => (
-                  <div key={w.id}>
-                    <WidgetCard widget={w} data={data} editing={editing} sections={sections} setDraft={setDraft} className="h-full" />
+              <div id={`body-${section.id}`}>
+                {isClosed ? (
+                  <div className="flex flex-wrap gap-2">
+                    {sectionSummary(widgets, data, props.extras).map((c) => <Chip key={c.label} tone={c.tone}>{c.label}</Chip>)}
                   </div>
-                ))}
-              </ReactGridLayout>
-            )}
-            </div>
-            {editing && widgets.length === 0 && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Empty section. Add a widget.</p>}
-          </section>
-        );
-      })}
+                ) : editing && mounted && !narrow ? (
+                  <ReactGridLayout
+                    width={width - 28}
+                    layout={widgets.map((w) => {
+                      const def = defs.get(w.type);
+                      return { i: w.id, ...w.position, minW: def?.minSize.w, minH: def?.minSize.h, maxW: def?.maxSize.w, maxH: def?.maxSize.h };
+                    })}
+                    gridConfig={{ cols: 12, rowHeight: ROW, margin: [GAP, GAP], containerPadding: [0, 0] }}
+                    dragConfig={{ enabled: true, cancel: ".no-drag" }}
+                    resizeConfig={{ enabled: true }}
+                    compactor={verticalCompactor}
+                    onLayoutChange={(l) => updateSectionPositions(section.id, l)}
+                  >
+                    {widgets.map((w) => (
+                      <div key={w.id}>
+                        <EditableWidget widget={w} data={data} extras={props.extras} sections={sections} setDraft={setDraft} />
+                      </div>
+                    ))}
+                  </ReactGridLayout>
+                ) : editing ? (
+                  <div className="flex flex-col gap-4">
+                    {widgets.map((w) => <EditableWidget key={w.id} widget={w} data={data} extras={props.extras} sections={sections} setDraft={setDraft} />)}
+                  </div>
+                ) : (
+                  <div className="dgrid">
+                    {widgets.map((w) => (
+                      <div
+                        key={w.id}
+                        className="dcell"
+                        style={{ "--gc": `${w.position.x + 1} / span ${w.position.w}`, "--gr": `${w.position.y + 1} / span ${w.position.h}` } as React.CSSProperties}
+                      >
+                        <WidgetView widget={w} data={data} extras={props.extras} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {editing && widgets.length === 0 && (
+                  <p className="m-0 p-6 text-center text-[13px]" style={{ borderRadius: 18, border: "1.5px dashed var(--line2)", color: "var(--muted)" }}>
+                    Empty section. Add a widget.
+                  </p>
+                )}
+              </div>
+            </section>
+          );
+        })}
 
-      {editing && (
-        <Button
-          variant="outline"
-          className="justify-self-start"
-          onClick={() => setDraft((d) => ({ ...d, sections: [...d.sections, { id: tempId("sec"), title: `Section ${d.sections.length + 1}` }] }))}
-        >
-          <PlusIcon /> Add section
-        </Button>
-      )}
+        {editing && (
+          <button
+            type="button"
+            className="pill self-start"
+            onClick={() => setDraft((d) => ({ ...d, sections: [...d.sections, { id: tempId("sec"), title: `Section ${d.sections.length + 1}` }] }))}
+          >
+            <PlusIcon aria-hidden="true" />Add section
+          </button>
+        )}
+      </PageBody>
 
       <AddWidgetDialog
         open={adding !== null}
@@ -262,51 +328,47 @@ export function DashboardCanvas(props: Props) {
   );
 }
 
-function WidgetCard({
+function EditableWidget({
   widget,
   data,
-  editing,
+  extras,
   sections,
   setDraft,
-  className,
 }: {
   widget: Widget;
   data: WidgetData;
-  editing: boolean;
+  extras: DashboardExtras;
   sections: Section[];
   setDraft: React.Dispatch<React.SetStateAction<Layout>>;
-  className?: string;
 }) {
-  const heading = widgetTitle(widget, data);
   return (
-    <div className={cn("group/widget @container relative flex flex-col overflow-hidden rounded-xl border bg-card p-4 shadow-xs", editing && "cursor-move ring-brand/30 hover:ring-2", className)}>
-      {heading && <div className="mb-2 truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">{heading}</div>}
-      <div className="min-h-0 flex-1">
-        <WidgetBody widget={widget} data={data} />
+    <div className="dedit group/widget relative h-full cursor-move overflow-hidden">
+      <div className="pointer-events-none h-full [&_a]:pointer-events-none">
+        <WidgetView widget={widget} data={data} extras={extras} editing />
       </div>
-      {editing && (
-        <div className="no-drag absolute right-2 top-2 flex items-center gap-1 rounded-lg bg-card/95 p-0.5 opacity-0 shadow-sm transition-opacity focus-within:opacity-100 group-hover/widget:opacity-100">
-          {sections.length > 1 && (
-            // Keyboard-accessible alternative to drag-and-drop across sections (WCAG 2.2, 2.5.7).
-            <select
-              aria-label="Move to section"
-              value={widget.sectionId}
-              onChange={(e) => setDraft((d) => ({ ...d, widgets: d.widgets.map((w) => (w.id === widget.id ? { ...w, sectionId: e.target.value, position: { ...w.position, x: 0, y: 1000 } } : w)) }))}
-              className="h-7 rounded-md border bg-background px-1 text-xs"
-            >
-              {sections.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-            </select>
-          )}
-          <button
-            type="button"
-            aria-label="Remove widget"
-            className="grid size-7 place-items-center rounded-md border bg-background text-muted-foreground hover:text-destructive"
-            onClick={() => setDraft((d) => ({ ...d, widgets: d.widgets.filter((w) => w.id !== widget.id) }))}
+      <div className="no-drag absolute left-3 top-3 flex items-center gap-1.5 rounded-full p-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/widget:opacity-100" style={{ background: "var(--card)", boxShadow: "var(--shadow-pop)" }}>
+        {sections.length > 1 && (
+          // Keyboard-accessible alternative to drag-and-drop across sections (WCAG 2.2, 2.5.7).
+          <select
+            aria-label="Move to section"
+            value={widget.sectionId}
+            onChange={(e) => setDraft((d) => ({ ...d, widgets: d.widgets.map((w) => (w.id === widget.id ? { ...w, sectionId: e.target.value, position: { ...w.position, x: 0, y: 1000 } } : w)) }))}
+            className="h-8 rounded-full px-2 text-xs"
+            style={{ background: "var(--card2)", color: "var(--text)", border: "1px solid var(--line2)" }}
           >
-            <Trash2Icon className="size-3.5" />
-          </button>
-        </div>
-      )}
+            {sections.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+          </select>
+        )}
+        <button
+          type="button"
+          aria-label="Remove widget"
+          className="cbtn"
+          style={{ width: 32, height: 32, color: "var(--red-tx)" }}
+          onClick={() => setDraft((d) => ({ ...d, widgets: d.widgets.filter((w) => w.id !== widget.id) }))}
+        >
+          <Trash2Icon className="i" style={{ width: 15, height: 15 }} aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 }
@@ -354,8 +416,8 @@ function AddWidgetDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Add a widget</DialogTitle></DialogHeader>
+      <DialogContent className="gap-5 border bg-[var(--card)] ring-0 sm:max-w-[540px]" style={{ borderRadius: 26, padding: 26, borderColor: "var(--line2)" }}>
+        <DialogHeader><DialogTitle className="disp" style={{ fontSize: 22, fontWeight: 500 }}>Add a widget</DialogTitle></DialogHeader>
         <div className="grid gap-4">
           <div className="grid gap-2">
             <Label>Type</Label>
@@ -363,7 +425,7 @@ function AddWidgetDialog({
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>{defs.map((d) => <SelectItem key={d.type} value={d.type}>{d.title}</SelectItem>)}</SelectContent>
             </Select>
-            {def && <p className="text-xs text-muted-foreground">{def.description}</p>}
+            {def && <p className="m-0 text-xs" style={{ color: "var(--faint)" }}>{def.description}</p>}
           </div>
           {type === "app-link" && (
             <div className="grid gap-2">
@@ -375,11 +437,11 @@ function AddWidgetDialog({
             </div>
           )}
           {type === "link-group" && (
-            <fieldset className="grid max-h-56 gap-1 overflow-auto rounded-lg border p-2">
+            <fieldset className="grid max-h-56 gap-1 overflow-auto p-2" style={{ borderRadius: 14, border: "1px solid var(--line2)" }}>
               <legend className="px-1 text-sm font-medium">Resources</legend>
               {resources.map((r) => (
                 <label key={r.id} className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={selected.includes(r.id)} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, r.id] : s.filter((x) => x !== r.id)))} />
+                  <input type="checkbox" checked={selected.includes(r.id)} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, r.id] : s.filter((x) => x !== r.id)))} style={{ accentColor: "var(--orange)" }} />
                   {r.displayName}
                 </label>
               ))}
@@ -399,7 +461,7 @@ function AddWidgetDialog({
           )}
           {type === "resource-list" && (
             <div className="grid gap-2">
-              <Label>Type</Label>
+              <Label>Resource type</Label>
               <Select value={resourceType} onValueChange={setResourceType}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -409,10 +471,11 @@ function AddWidgetDialog({
               </Select>
             </div>
           )}
-          {type === "markdown" && <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder="Notes for your team" />}
+          {type === "markdown" && <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder="Notes for your team" aria-label="Text" />}
         </div>
-        <DialogFooter>
-          <Button disabled={!widget} onClick={() => widget && onAdd(widget)}>Add widget</Button>
+        <DialogFooter className={cn("gap-2")}>
+          <button type="button" className="pill" onClick={onClose}>Cancel</button>
+          <button type="button" className="pill solid" disabled={!widget} onClick={() => widget && onAdd(widget)}>Add widget</button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

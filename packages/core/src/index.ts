@@ -17,3 +17,8 @@ export * from "./connectors";
 export * from "./config";
 export * from "./health";
 export * from "./logos";
+export * from "./overview";
+export * from "./home";
+export * from "./admin";
+export * from "./organize";
+export * from "./catalog-views";

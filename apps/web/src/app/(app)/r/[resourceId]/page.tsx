@@ -1,51 +1,375 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowUpRightIcon } from "lucide-react";
-import { CommandError, getResource, listOrganizations, listProducts } from "@command/core";
-import { ProvenanceBadge, ResourceIcon, TYPE_LABEL, safeHref } from "@/components/resource-bits";
-import { Button } from "@/components/ui/button";
-import { requireContext } from "@/lib/session";
+import { ArrowLeftIcon, ArrowUpRightIcon, CheckIcon, CircleAlertIcon, FilterIcon, InboxIcon, LayoutDashboardIcon, TriangleAlertIcon } from "lucide-react";
+import { CommandError, getResource, getResourceOverview, type HistoryItem } from "@command/core";
+import { Crumbs, PageBody, PageHeader, ago } from "@/components/cmd/primitives";
+import { ProviderLogo } from "@/components/cmd/provider-logo";
+import { SideCard, Timeline, span, when, type TimelineEntry } from "@/components/catalog/catalog-bits";
+import { CopyIdButton, DisabledPill, MoveButton } from "@/components/catalog/catalog-dialogs";
+import { ResourceIcon, TYPE_LABEL, hostOf, safeHref } from "@/components/resource-bits";
+import { Breakable, ProviderMark, RuleIcon, conditionText, providerName, statusOf } from "@/components/catalog/resource-facts";
+import { OrgScope } from "@/components/shell/org-scope";
+import { TopBar } from "@/components/shell/top-bar";
+import { getShellData } from "@/lib/shell-data";
+
+export async function generateMetadata({ params }: { params: Promise<{ resourceId: string }> }) {
+  const { resourceId } = await params;
+  const { ctx, db } = await getShellData();
+  try {
+    return { title: (await getResource(db, ctx, resourceId)).displayName };
+  } catch {
+    return { title: "Resource" };
+  }
+}
 
 export default async function ResourcePage({ params }: { params: Promise<{ resourceId: string }> }) {
   const { resourceId } = await params;
-  const { ctx, db } = await requireContext();
-  const r = await getResource(db, ctx, resourceId).catch((e) => {
+  const { ctx, db } = await getShellData();
+  const data = await getResourceOverview(db, ctx, resourceId).catch((e) => {
     if (e instanceof CommandError && e.code === "not_found") notFound();
     throw e;
   });
-  const [orgs, products] = await Promise.all([listOrganizations(db, ctx), listProducts(db, ctx)]);
-  const org = orgs.find((o) => o.id === r.organizationId);
-  const product = products.find((p) => p.id === r.productId);
+  const { resource: r, organization: org, product, connection } = data;
   const href = safeHref(r.url);
+  const status = statusOf(r);
+  const provider = providerName(r.provider);
+  const noun = (TYPE_LABEL[r.type] ?? "resource").toLowerCase();
+  const back = product
+    ? { href: `/p/${product.id}`, label: `Back to ${product.name}` }
+    : org
+      ? { href: `/o/${org.id}`, label: `Back to ${org.name}` }
+      : { href: "/inbox", label: "Back to Unassigned" };
+  const inLatestSync = !!(r.lastSyncedAt && connection?.lastSyncAt && r.lastSyncedAt.getTime() >= connection.lastSyncAt.getTime() - 1000);
 
   return (
-    <div className="grid max-w-3xl gap-6">
-      <header className="flex items-start gap-4">
-        <span className="grid size-12 place-items-center rounded-xl bg-muted"><ResourceIcon type={r.type} className="size-6" /></span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm text-muted-foreground">
-            {org ? <Link href={`/o/${org.id}`} className="hover:underline">{org.name}</Link> : "Unassigned"}
-            {product && <> / <Link href={`/p/${product.id}`} className="hover:underline">{product.name}</Link></>}
-          </p>
-          <h1 className="truncate text-2xl font-semibold tracking-tight">{r.displayName}</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-            <span>{TYPE_LABEL[r.type]}</span>
-            <ProvenanceBadge source={r.source} assignedVia={r.assignedVia} />
-            {r.lastSyncedAt && <span>Last synced {r.lastSyncedAt.toLocaleString()}</span>}
-          </div>
-        </div>
-        {href && (
-          <Button asChild>
-            <a href={href} target="_blank" rel="noopener noreferrer">Open <ArrowUpRightIcon /></a>
-          </Button>
+    <>
+      <OrgScope orgId={org?.id ?? null} />
+      <TopBar>
+        <Crumbs
+          items={[
+            org ? { label: org.name, href: `/o/${org.id}` } : { label: "Unassigned", href: "/inbox" },
+            ...(product ? [{ label: product.name, href: `/p/${product.id}` }] : []),
+            { label: r.displayName },
+          ]}
+        />
+      </TopBar>
+
+      <PageHeader>
+        <Link className="cbtn" href={back.href} aria-label={back.label}>
+          <ArrowLeftIcon className="i" aria-hidden="true" />
+        </Link>
+        {r.provider ? (
+          <ProviderLogo name={r.provider} size={56} label={provider} />
+        ) : (
+          <span className="grid shrink-0 place-items-center rounded-full" style={{ width: 56, height: 56, background: "var(--card2)", color: "var(--muted)" }} aria-hidden="true">
+            <ResourceIcon type={r.type} className="size-6" />
+          </span>
         )}
-      </header>
-      {r.description && <p className="text-muted-foreground">{r.description}</p>}
-      <section className="grid gap-2">
-        <h2 className="text-sm font-medium text-muted-foreground">Provider facts</h2>
-        <pre className="overflow-x-auto rounded-xl border bg-muted/40 p-4 text-xs leading-relaxed">{JSON.stringify(r.metadata, null, 2)}</pre>
-        <p className="text-xs text-muted-foreground">Facts come from the provider and are shown as plain data. Command never runs or follows them.</p>
-      </section>
-    </div>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <h1 className="disp m-0" style={{ fontSize: "clamp(28px, 3.4vw, 40px)", fontWeight: 600, lineHeight: 1, overflowWrap: "anywhere" }}>
+            {r.displayName}
+          </h1>
+          <span className="flex flex-wrap gap-1.5">
+            <span className="chip">{TYPE_LABEL[r.type] ?? r.type}</span>
+            {r.status === "missing" ? (
+              <span className="chip bad">
+                <span className="dot bad" aria-hidden="true" />
+                Missing since {when(r.updatedAt)}
+              </span>
+            ) : (
+              <span className={`chip ${status.tone}`}>
+                <span className={`dot ${status.tone}`} aria-hidden="true" />
+                {status.label}
+              </span>
+            )}
+          </span>
+        </div>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <MoveButton resource={{ id: r.id, displayName: r.displayName, organizationId: r.organizationId, productId: r.productId }} move={data.move} />
+          {href && (
+            <a className="pill solid" href={href} target="_blank" rel="noopener noreferrer">
+              Open
+              <ArrowUpRightIcon className="i" aria-hidden="true" />
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          )}
+        </div>
+      </PageHeader>
+
+      <PageBody className="gap-6">
+        {r.status === "missing" && (
+          <div role="status" className="flex flex-wrap items-center gap-3.5" style={{ padding: "16px 20px", border: "1px solid var(--red-line)", background: "var(--card)", borderRadius: 22 }}>
+            <span className="grid shrink-0 place-items-center rounded-full" style={{ width: 40, height: 40, background: "var(--red-soft)", color: "var(--red-tx)" }} aria-hidden="true">
+              <CircleAlertIcon className="i" />
+            </span>
+            <p className="m-0 min-w-0" style={{ flex: "1 1 380px" }}>
+              <strong style={{ color: "var(--red-tx)", fontWeight: 600 }}>
+                {provider || "Its connection"} stopped reporting this {noun} at {when(r.updatedAt)}.
+              </strong>{" "}
+              It stays here with its history. If it comes back, it picks up where it left off.
+            </p>
+            <DisabledPill
+              label="Remove from Command"
+              reason="Command never deletes synced resources. A missing resource keeps its place and history, and comes back to life if the provider reports it again."
+            />
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-start gap-5">
+          <div className="flex min-w-0 flex-col gap-5" style={{ flex: "999 1 560px" }}>
+            <section className="card" aria-labelledby="ov-h" style={{ padding: "20px 22px 8px" }}>
+              <h2 id="ov-h" className="disp" style={{ margin: "0 0 4px", fontSize: 20, fontWeight: 500 }}>
+                Overview
+              </h2>
+              <dl className="dl">
+                <dt>URL</dt>
+                <dd>
+                  {href ? (
+                    <a className="lnk mono" href={href} target="_blank" rel="noopener noreferrer">
+                      {hostOf(href)}
+                      {new URL(href).pathname !== "/" ? new URL(href).pathname : ""}
+                    </a>
+                  ) : (
+                    <span style={{ color: "var(--muted)" }}>None</span>
+                  )}
+                </dd>
+                <dt>Organization</dt>
+                <dd>
+                  {org ? (
+                    <Link className="lnk" href={`/o/${org.id}`}>
+                      {org.name}
+                    </Link>
+                  ) : (
+                    <Link className="lnk" href="/inbox">
+                      Unassigned
+                    </Link>
+                  )}
+                </dd>
+                <dt>Product</dt>
+                <dd>
+                  {product ? (
+                    <Link className="lnk" href={`/p/${product.id}`}>
+                      {product.name}
+                    </Link>
+                  ) : (
+                    <span style={{ color: "var(--muted)" }}>None</span>
+                  )}
+                </dd>
+                <dt>Connection</dt>
+                <dd className="flex items-center gap-2">
+                  {connection ? (
+                    <>
+                      <ProviderMark provider={connection.provider} size={18} />
+                      {connection.name ?? provider}
+                    </>
+                  ) : (
+                    <span style={{ color: "var(--muted)" }}>None, added by hand</span>
+                  )}
+                </dd>
+                <dt>Last synced</dt>
+                <dd>
+                  {r.lastSyncedAt ? (
+                    <>
+                      {ago(r.lastSyncedAt)}
+                      {r.status === "missing" ? " · not in the latest sync" : inLatestSync ? " · in the latest sync" : ""}
+                    </>
+                  ) : (
+                    <span style={{ color: "var(--muted)" }}>Never. Nothing syncs it</span>
+                  )}
+                </dd>
+                <dt>Command id</dt>
+                <dd className="flex items-center gap-2">
+                  <span className="mono">{r.id}</span>
+                  <CopyIdButton value={r.id} />
+                </dd>
+              </dl>
+            </section>
+
+            <section className="card overflow-hidden" aria-labelledby="facts-h">
+              <div className="flex flex-wrap items-center gap-2.5" style={{ padding: "20px 22px 6px" }}>
+                <h2 id="facts-h" className="disp m-0" style={{ fontSize: 20, fontWeight: 500 }}>
+                  {provider ? `Facts from ${provider}` : "Facts"}
+                </h2>
+                <span className="chip">Read-only · shown as text</span>
+              </div>
+              {data.facts.length ? (
+                <>
+                  <p className="m-0" style={{ padding: "0 22px 14px", fontSize: 13, color: "var(--muted)" }}>
+                    Rules can match these keys. Names can change, so rules never use them.
+                  </p>
+                  <div style={{ overflowX: "auto", borderTop: "1px solid var(--line)", position: "relative" }}>
+                    <table className="tbl" style={{ minWidth: 620 }}>
+                      <thead>
+                        <tr>
+                          <th scope="col" style={{ padding: "12px 20px" }}>Fact</th>
+                          <th scope="col" style={{ padding: "12px 20px" }}>Value</th>
+                          <th scope="col" style={{ padding: "12px 20px" }}>
+                            <span className="sr-only">Used by</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.facts.map((f) => (
+                          <tr key={f.key}>
+                            <td className="mono" style={{ color: "var(--faint)", padding: "12px 20px", overflowWrap: "anywhere" }}>
+                              <Breakable text={f.key} />
+                            </td>
+                            <td className="mono" style={{ padding: "12px 20px", overflowWrap: "anywhere" }}>
+                              <Breakable text={f.value} />
+                            </td>
+                            <td style={{ padding: "12px 20px" }}>
+                              {f.instructionLike && (
+                                <span className="chip warn" title="This provider text reads like an instruction. Command shows it as text and never acts on it.">
+                                  <TriangleAlertIcon aria-hidden="true" />
+                                  Reads like an instruction · ignored
+                                </span>
+                              )}
+                              {f.rules > 0 && (
+                                <Link href="/rules" className="chip rule">
+                                  <RuleIcon />
+                                  Used by {f.rules} rule{f.rules === 1 ? "" : "s"}
+                                </Link>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : (
+                <p className="m-0" style={{ padding: "0 22px 20px", fontSize: 13, color: "var(--muted)" }}>
+                  {r.source === "connector"
+                    ? "The provider didn’t report any facts for this one."
+                    : "Added by hand, so there are no provider facts. Rules only place synced resources."}
+                </p>
+              )}
+            </section>
+
+            {r.description && (
+              <section className="card" style={{ padding: "20px 22px" }} aria-labelledby="desc-h">
+                <h2 id="desc-h" className="disp" style={{ margin: "0 0 6px", fontSize: 20, fontWeight: 500 }}>
+                  Description
+                </h2>
+                <p className="m-0" style={{ color: "var(--muted)", whiteSpace: "pre-wrap" }}>
+                  {r.description}
+                </p>
+              </section>
+            )}
+          </div>
+
+          <aside aria-label="History" className="flex min-w-0 flex-col gap-[18px]" style={{ flex: "1 1 320px" }}>
+            <SideCard title="How it got here">
+              <Timeline strong items={data.history.map((h, i) => historyEntry(h, i, provider))} />
+            </SideCard>
+
+            <SideCard title="If it disappears" gap={8}>
+              <p className="m-0" style={{ color: "var(--muted)", fontSize: 13.5 }}>
+                {r.source === "connector"
+                  ? `When ${provider || "its connection"} stops reporting it, Command marks it Missing and keeps its history. Nothing synced is ever deleted on its own.`
+                  : "It was added by hand, so no sync tracks it and it never turns Missing. It stays here until someone moves it."}
+              </p>
+            </SideCard>
+
+            <SideCard title="On dashboards" gap={12}>
+              {data.dashboards.length ? (
+                data.dashboards.map((d) => (
+                  <Link key={d.id} href={`/d/${d.id}`} className="nav">
+                    <LayoutDashboardIcon aria-hidden="true" />
+                    <span className="truncate">{d.title}</span>
+                    {d.sections[0] && <span className="cnt">{d.sections[0]}{d.sections.length > 1 ? ` +${d.sections.length - 1}` : ""}</span>}
+                  </Link>
+                ))
+              ) : (
+                <p className="m-0" style={{ fontSize: 13, color: "var(--muted)" }}>
+                  {r.organizationId ? "Not on a dashboard yet." : "Dashboards show it once it belongs to an organization."}
+                </p>
+              )}
+            </SideCard>
+          </aside>
+        </div>
+      </PageBody>
+    </>
   );
+}
+
+function historyEntry(h: HistoryItem, i: number, provider: string): TimelineEntry {
+  const key = `${h.kind}-${i}`;
+  const csLink = (id: string) => (
+    <Link className="lnk mono" href={`/inbox/${id}`} style={{ fontSize: 12 }}>
+      {id}
+    </Link>
+  );
+  switch (h.kind) {
+    case "found":
+      return { key, icon: { kind: "provider", name: h.provider }, title: `Found by ${providerName(h.provider) || "a"} sync`, sub: [when(h.at), h.detail].filter(Boolean).join(" · ") };
+    case "added":
+      return {
+        key,
+        icon: h.assistant ? { kind: "provider", name: h.assistant } : { kind: "initials", name: h.by },
+        title: `${h.assistant ?? h.by ?? "Someone"} added it`,
+        sub: h.changeSetId ? (
+          <>
+            {when(h.at)} · {csLink(h.changeSetId)}
+          </>
+        ) : (
+          when(h.at)
+        ),
+      };
+    case "waited":
+      return {
+        key,
+        icon: { kind: "tone", tone: "muted", icon: <InboxIcon /> },
+        title: h.to ? "Waited in Unassigned" : "Waiting in Unassigned",
+        sub: h.to ? span(h.to.getTime() - h.from.getTime()) : `since ${when(h.from)}`,
+      };
+    case "proposed":
+      return {
+        key,
+        icon: h.assistant ? { kind: "provider", name: h.assistant } : { kind: "initials", name: null },
+        title: `${h.assistant ?? "Someone"} proposed ${h.rule ? "a rule" : "a home for it"}`,
+        detail: h.rule ? (
+          <span className="mono" style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>
+            <Breakable text={conditionText(h.rule)} />
+          </span>
+        ) : h.reason ? (
+          <span style={{ color: "var(--muted)", fontSize: 13 }}>“{h.reason}”</span>
+        ) : undefined,
+        sub: `${when(h.at)} · ${h.assistant ? "over MCP" : "in Command"}`,
+      };
+    case "approved":
+      return {
+        key,
+        icon: { kind: "tone", tone: "green", icon: <CheckIcon /> },
+        title: `${h.byYou ? "You" : h.by ?? "A reviewer"} approved it`,
+        sub: (
+          <>
+            {when(h.at)} · {csLink(h.changeSetId)}
+          </>
+        ),
+      };
+    case "rule-created":
+      return {
+        key,
+        icon: { kind: "tone", tone: "violet", icon: <FilterIcon /> },
+        title: `${h.by ?? "Someone"} created a rule`,
+        detail: h.rule ? (
+          <span className="mono" style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>
+            <Breakable text={conditionText(h.rule)} />
+          </span>
+        ) : undefined,
+        sub: when(h.at),
+      };
+    case "placed":
+      if (h.how === "rule") return { key, icon: { kind: "tone", tone: "violet", icon: <FilterIcon /> }, title: `The rule placed it in ${h.target}`, sub: `${when(h.at)} · runs again on every sync` };
+      if (h.how === "ai") return { key, icon: { kind: "tone", tone: "orange", icon: <CheckIcon /> }, title: `Placed in ${h.target}`, sub: `${when(h.at)} · from ${h.by}’s change set` };
+      return { key, icon: { kind: "initials", name: h.by }, title: `${h.by ?? "Someone"} moved it to ${h.target}`, sub: when(h.at) };
+    case "missing":
+      return {
+        key,
+        icon: { kind: "tone", tone: "red", icon: <CircleAlertIcon /> },
+        title: `${providerName(h.provider) || provider || "The provider"} stopped reporting it`,
+        sub: `${when(h.at)} · marked Missing, history kept`,
+      };
+  }
 }

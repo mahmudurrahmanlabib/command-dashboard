@@ -13,7 +13,6 @@ import {
   RefreshCwIcon,
   type LucideIcon,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 export const TYPE_ICON: Record<string, LucideIcon> = {
@@ -45,21 +44,21 @@ export function ResourceIcon({ type, className }: { type: string; className?: st
   return <Icon className={cn("size-4 shrink-0", className)} aria-hidden />;
 }
 
-/** Where the facts came from. Shown everywhere a resource appears. */
+/** Where the facts came from, as a small chip. Shown everywhere a resource appears. */
 export function ProvenanceBadge({ source, assignedVia }: { source: string; assignedVia?: string | null }) {
   const map = {
-    manual: { icon: UserIcon, label: "Added by a person" },
+    manual: { icon: UserIcon, label: "Added by hand" },
     connector: { icon: RefreshCwIcon, label: "Synced" },
     ai: { icon: SparklesIcon, label: "Added by AI" },
   } as const;
   const item = map[source as keyof typeof map] ?? map.manual;
   const Icon = item.icon;
   return (
-    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={assignedVia ? `${item.label} · placed by ${assignedVia}` : item.label}>
-      <Icon className="size-3" aria-hidden />
+    <span className="chip xs" title={assignedVia ? `${item.label} · placed by ${assignedVia}` : item.label}>
+      <Icon aria-hidden="true" />
       {item.label}
-      {assignedVia === "rule" && <Badge variant="outline" className="h-4 px-1 text-[10px]">rule</Badge>}
-      {assignedVia === "ai" && <Badge variant="outline" className="h-4 px-1 text-[10px]">AI-placed</Badge>}
+      {assignedVia === "rule" && " · rule"}
+      {assignedVia === "ai" && " · AI-placed"}
     </span>
   );
 }
