@@ -1,8 +1,10 @@
 /**
- * Read-only member lists for Settings → People and access. People come from
- * command.yaml; there is deliberately no add, remove or invite here.
+ * Member lists for Settings → People and access. People come from
+ * command.yaml or are managed in Command (ADR-0012); the controls are shown
+ * only to people core lets manage them.
  */
-import type { OrgPeopleView, PersonView, RemovedPersonView } from "@command/core";
+import type { OrgPeopleView, OrgRole, PersonRow, PersonView, RemovedPersonView } from "@command/core";
+import { AddMemberButton, EditOrganizationButton, MemberControls, PersonMenu } from "@/components/admin/manage";
 import { Chip } from "@/components/cmd/primitives";
 import { EntityLogo } from "@/components/logo";
 
@@ -53,7 +55,9 @@ const BLOCKED_TEXT: Record<NonNullable<PersonView["blocked"]>, string> = {
   other: "Blocked · signed out",
 };
 
-function PersonRow({ person, last }: { person: PersonView; last: boolean }) {
+type Manage = { orgId: string; viewerIsOwner: boolean };
+
+function MemberRow({ person, last, manage }: { person: PersonView; last: boolean; manage?: Manage }) {
   const blocked = person.blocked;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" style={{ borderBottom: last ? undefined : "1px solid var(--line)", opacity: blocked ? 0.7 : 1 }}>
@@ -78,7 +82,11 @@ function PersonRow({ person, last }: { person: PersonView; last: boolean }) {
         ) : (
           <>
             <TwoFactorChip person={person} />
-            <Chip>{roleLabel(person.role)}</Chip>
+            {manage ? (
+              <MemberControls orgId={manage.orgId} userId={person.userId} name={person.name} role={person.role} viewerIsOwner={manage.viewerIsOwner} />
+            ) : (
+              <Chip>{roleLabel(person.role)}</Chip>
+            )}
           </>
         )}
       </span>
@@ -86,9 +94,14 @@ function PersonRow({ person, last }: { person: PersonView; last: boolean }) {
   );
 }
 
-/** "weDevs members · Read-only", one row per person. */
-export function MembersCard({ org }: { org: OrgPeopleView }) {
+/**
+ * "weDevs members", one row per person. With `addable` (the viewer manages
+ * members) it gets role pickers, remove buttons and "Add member".
+ */
+export function MembersCard({ org, addable, canRename, canReturn }: { org: OrgPeopleView; addable?: { userId: string; name: string; username: string | null }[]; canRename?: boolean; canReturn?: boolean }) {
   const id = `members-${org.organizationId}`;
+  const manage = addable ? { orgId: org.organizationId, viewerIsOwner: org.viewerRole === "owner" } : undefined;
+  const inCommand = org.inCommand.created || org.inCommand.details || org.inCommand.members;
   return (
     <section className="card flex flex-col gap-1.5 p-5 sm:p-6" aria-labelledby={id}>
       <div className="flex items-center gap-2.5 pb-1">
@@ -96,16 +109,22 @@ export function MembersCard({ org }: { org: OrgPeopleView }) {
         <h3 id={id} className="disp m-0 min-w-0" style={{ fontSize: 20, fontWeight: 500, lineHeight: 1.2 }}>
           {org.name} members
         </h3>
-        <Chip className="ml-auto">Read-only</Chip>
+        <Chip className="ml-auto" tone={inCommand ? "hot" : "default"}>{inCommand ? "Managed in Command" : manage ? "From command.yaml" : "Read-only"}</Chip>
       </div>
+      {(manage || canRename) && (
+        <div className="flex flex-wrap gap-2 pb-1">
+          {manage && <AddMemberButton orgId={org.organizationId} orgName={org.name} viewerIsOwner={manage.viewerIsOwner} people={addable!.filter((p) => !org.members.some((m) => m.userId === p.userId))} />}
+          {canRename && <EditOrganizationButton org={{ id: org.organizationId, name: org.name, slug: org.slug }} canReturn={canReturn && inCommand} size="sm" />}
+        </div>
+      )}
       {org.members.length ? (
         <ul className="m-0 flex list-none flex-col p-0">
           {org.members.map((m, i) => (
-            <PersonRow key={m.userId} person={m} last={i === org.members.length - 1} />
+            <MemberRow key={m.userId} person={m} last={i === org.members.length - 1} manage={m.blocked ? undefined : manage} />
           ))}
         </ul>
       ) : (
-        <p className="m-0 py-3" style={{ color: "var(--muted)" }}>Nobody is a member. Add people under this organization in command.yaml.</p>
+        <p className="m-0 py-3" style={{ color: "var(--muted)" }}>Nobody is a member yet.</p>
       )}
     </section>
   );
@@ -137,3 +156,40 @@ export function RemovedCard({ people }: { people: RemovedPersonView[] }) {
     </section>
   );
 }
+
+/** Everyone on the instance, with what an instance admin can do to each. */
+export function EveryoneCard({ people }: { people: PersonRow[] }) {
+  return (
+    <section className="card flex flex-col gap-1.5 p-5 sm:p-6" aria-labelledby="everyone-h">
+      <div className="flex items-center gap-2.5 pb-1">
+        <h3 id="everyone-h" className="disp m-0" style={{ fontSize: 20, fontWeight: 500 }}>Everyone</h3>
+        <Chip className="ml-auto">{people.length}</Chip>
+      </div>
+      <ul className="m-0 flex list-none flex-col p-0">
+        {people.map((p, i) => {
+          const where = p.inCommand.created ? "Added in Command" : p.inCommand.profile || p.inCommand.access ? "Changed in Command" : "From command.yaml";
+          return (
+            <li key={p.userId} className="flex items-center gap-3 py-3" style={{ borderBottom: i === people.length - 1 ? undefined : "1px solid var(--line)", opacity: p.blocked ? 0.7 : 1 }}>
+              <PersonAvatar name={p.name} dashed={p.blocked} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-center gap-2 font-medium">
+                  <span className="truncate">{p.name}</span>
+                  {p.isYou && <Chip size="xs">You</Chip>}
+                </span>
+                <span className="truncate" style={{ color: "var(--faint)", fontSize: 12 }}>
+                  {p.username && <span className="mono">{p.username} · </span>}
+                  {p.instanceAdmin && "instance admin · "}
+                  {where}
+                </span>
+              </span>
+              {p.blocked && <Chip tone="bad">Blocked</Chip>}
+              <PersonMenu person={p} />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export type { OrgRole };

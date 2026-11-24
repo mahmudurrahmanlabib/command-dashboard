@@ -5,8 +5,10 @@
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { useOrgScope } from "@/components/shell/org-scope";
 import { LayoutDashboardIcon, PackagePlusIcon, PlusIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
+import { ResourceFields, readResourceForm } from "@/components/catalog/resource-form";
 import { createDashboardAction, createProductAction, createResourceAction } from "@/app/actions";
 import { TYPE_LABEL } from "@/components/dashboard/resource-type";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -32,7 +34,7 @@ type TriggerStyle = "pill" | "solid" | "sm";
 const triggerClass = (style: TriggerStyle) => cn("pill", style === "solid" && "solid", style === "sm" && "sm");
 
 /** The design's dialog frame: a rounded card with a title row and a round close button. */
-function Frame({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+export function Frame({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
   return (
     <DialogContent
       showCloseButton={false}
@@ -53,7 +55,7 @@ function Frame({ title, description, children }: { title: string; description: s
   );
 }
 
-function Field({ id, label, children }: { id?: string; label: string; children: React.ReactNode }) {
+export function Field({ id, label, children }: { id?: string; label: string; children: React.ReactNode }) {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -62,7 +64,7 @@ function Field({ id, label, children }: { id?: string; label: string; children: 
   );
 }
 
-function Actions({ pending, label, busy }: { pending: boolean; label: string; busy: string }) {
+export function Actions({ pending, label, busy }: { pending: boolean; label: string; busy: string }) {
   return (
     <div className="flex flex-wrap justify-end gap-2 pt-1">
       <DialogClose className="pill" type="button">Cancel</DialogClose>
@@ -93,50 +95,96 @@ export function CreateProductButton({ organizationId, style = "pill" }: { organi
 
 export function AddResourceButton({ organizationId, products, style = "pill" }: { organizationId: string; products: { id: string; name: string }[]; style?: TriggerStyle }) {
   const [open, setOpen] = useState(false);
-  const [type, setType] = useState("application");
   const [productId, setProductId] = useState<string>("none");
   const { pending, run } = useAction();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger className={triggerClass(style)}><PlusIcon aria-hidden="true" />Add resource</DialogTrigger>
-      <Frame title="Add a resource" description="Register an app, link or anything else by hand. Connections add resources automatically.">
+      <Frame title="Add a resource" description="Register a server, app, link or anything else by hand. Connections add resources automatically.">
         <form
           className="flex flex-col gap-4"
           action={(fd) =>
             run(
-              () =>
-                createResourceAction({
-                  organizationId,
-                  productId: productId === "none" ? null : productId,
-                  type,
-                  displayName: String(fd.get("displayName")),
-                  url: String(fd.get("url") || ""),
-                  description: String(fd.get("description") || "") || undefined,
-                }),
+              () => createResourceAction({ organizationId, productId: productId === "none" ? null : productId, ...readResourceForm(fd) }),
               () => { setOpen(false); toast.success("Resource added"); },
             )
           }
         >
-          <Field id="r-name" label="Name"><input id="r-name" name="displayName" className="inp" placeholder="e.g. AtlasAgents Console" required autoFocus /></Field>
-          <Field id="r-url" label="URL"><input id="r-url" name="url" type="url" className="inp" placeholder="https://" /></Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Type">
-              <Select value={type} onValueChange={setType}>
-                <SelectTrigger className="w-full" aria-label="Type"><SelectValue /></SelectTrigger>
-                <SelectContent>{Object.entries(TYPE_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
-              </Select>
-            </Field>
-            <Field label="Product">
-              <Select value={productId} onValueChange={setProductId}>
-                <SelectTrigger className="w-full" aria-label="Product"><SelectValue /></SelectTrigger>
+          <ResourceFields namePlaceholder="e.g. AtlasAgents Console" />
+          <Field label="Product">
+            <Select value={productId} onValueChange={setProductId}>
+              <SelectTrigger className="w-full" aria-label="Product"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No product</SelectItem>
+                {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Actions pending={pending} label="Add resource" busy="Adding…" />
+        </form>
+      </Frame>
+    </Dialog>
+  );
+}
+
+export type AddTarget = { id: string; name: string; personal: boolean; products: { id: string; name: string }[] };
+
+/**
+ * "Add resource" from the top bar's Edit menu: works from any page, so the
+ * organization is a choice too. Starts in the organization you're in.
+ */
+export function AddResourceDialog({ open, onOpenChange, targets }: { open: boolean; onOpenChange: (open: boolean) => void; targets: AddTarget[] }) {
+  const { orgId: scoped } = useOrgScope();
+  const initial = targets.find((t) => t.id === scoped)?.id ?? targets[0]?.id ?? "";
+  const [orgId, setOrgId] = useState(initial);
+  const [productId, setProductId] = useState<string>("none");
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const target = targets.find((t) => t.id === orgId);
+  const change = (next: boolean) => {
+    if (next) {
+      setOrgId(initial);
+      setProductId("none");
+    }
+    onOpenChange(next);
+  };
+  return (
+    <Dialog open={open} onOpenChange={change}>
+      <Frame title="Add a resource" description="Register a server, app, link or anything else by hand. Connections add resources automatically.">
+        <form
+          className="flex flex-col gap-4"
+          action={(fd) =>
+            start(async () => {
+              const values = readResourceForm(fd);
+              const res = await createResourceAction({ organizationId: orgId, productId: productId === "none" ? null : productId, ...values });
+              if (!res.ok) return void toast.error(res.error);
+              toast.success(`Added ${values.displayName}.`);
+              onOpenChange(false);
+              if (res.data?.id) router.push(`/r/${res.data.id}`);
+              else router.refresh();
+            })
+          }
+        >
+          {targets.length > 1 && (
+            <Field label="Add to">
+              <Select value={orgId} onValueChange={(v) => { setOrgId(v); setProductId("none"); }}>
+                <SelectTrigger className="w-full" aria-label="Organization"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">No product</SelectItem>
-                  {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                  {targets.map((t) => <SelectItem key={t.id} value={t.id}>{t.personal ? "Personal (only you)" : t.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </Field>
-          </div>
-          <Field id="r-desc" label="Description"><textarea id="r-desc" name="description" rows={2} className="inp" style={{ height: "auto", padding: "12px 14px" }} /></Field>
+          )}
+          <Field label="Product">
+            <Select value={productId} onValueChange={setProductId}>
+              <SelectTrigger className="w-full" aria-label="Product"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No product</SelectItem>
+                {target?.products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
+          <ResourceFields namePlaceholder="e.g. AtlasAgents Console" />
           <Actions pending={pending} label="Add resource" busy="Adding…" />
         </form>
       </Frame>

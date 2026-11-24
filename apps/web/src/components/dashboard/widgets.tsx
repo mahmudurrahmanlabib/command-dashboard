@@ -11,6 +11,8 @@ import { TriangleAlertIcon } from "lucide-react";
 import type { DomainExpiry, Hosting, Issues, ProposedResource, ResolvedIncident, ResourceHealthContext, ResourceRow, Uptime, Widget, WidgetData } from "@command/core";
 import { Chip, NotchArrow, type Tone } from "@/components/cmd/primitives";
 import { DomainExpiryWidget, HostingWidget, IssuesWidget, UptimeWidget, type ProposedDomain } from "@/components/health/health-widgets";
+import { ResourceLogo } from "@/components/catalog/resource-logo";
+import { hostSubline } from "@/components/catalog/resource-facts";
 import { EntityLogo } from "@/components/logo";
 import { LogoButton } from "@/components/logo-editor";
 import { TYPE_LABEL, TypeIcon, hostOf, safeHref, typePlural } from "@/components/dashboard/resource-type";
@@ -166,7 +168,7 @@ function ResourceLine({ r }: { r: ResourceRow }) {
   const href = safeHref(r.url);
   return (
     <li className="flex min-w-0 items-center gap-3 py-1.5">
-      <span className="ri"><TypeIcon type={r.type} /></span>
+      <ResourceLogo resource={r} size={32} />
       <span className="flex min-w-0 flex-1 flex-col">
         {href ? (
           <a href={href} target="_blank" rel="noopener noreferrer" className="no-drag truncate font-medium hover:underline">{r.displayName}</a>
@@ -193,6 +195,33 @@ function ListCard({ title, items, empty }: { title: string; items: ResourceRow[]
   );
 }
 
+/** Servers as cards: icon, name, then how each is reached, where it runs and its tags. */
+function HostsCard({ title, items }: { title: string; items: ResourceRow[] }) {
+  return (
+    <section className="card flex h-full flex-col gap-3 overflow-hidden p-5" aria-label={title}>
+      <h3 className="disp m-0 truncate" style={{ fontSize: 20, fontWeight: 500 }}>{title}</h3>
+      {items.length ? (
+        <ul className="m-0 grid min-h-0 flex-1 list-none content-start gap-3 overflow-auto p-0" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))" }}>
+          {items.map((r) => (
+            <li key={r.id} className="min-w-0">
+              <Link href={`/r/${r.id}`} className="no-drag flex min-w-0 items-center gap-3 rounded-[18px] p-3 hover:bg-[var(--card2)]" style={{ border: "1px solid var(--line)" }}>
+                <ResourceLogo resource={r} size={44} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-medium">{r.displayName}</span>
+                  <span className="truncate" style={{ color: "var(--faint)", fontSize: 12.5 }}>{hostSubline(r) || TYPE_LABEL[r.type]}</span>
+                </span>
+                {r.status === "missing" && <Chip tone="warn" size="xs">Missing</Chip>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="m-0 text-[13px]" style={{ color: "var(--muted)" }}>No servers yet. Add a resource with the type Server from a product’s page.</p>
+      )}
+    </section>
+  );
+}
+
 /* The switch ---------------------------------------------------------------- */
 
 export function WidgetView({ widget, data, extras, editing = false }: { widget: Widget; data: WidgetData; extras: DashboardExtras; editing?: boolean }) {
@@ -209,6 +238,8 @@ export function WidgetView({ widget, data, extras, editing = false }: { widget: 
     }
     case "resource-list":
       return <ListCard title={widgetTitle(widget, data) ?? "Resources"} items={data.lists[widget.id] ?? []} empty="No matching resources yet." />;
+    case "hosts":
+      return <HostsCard title={widgetTitle(widget, data) ?? "Hosts"} items={data.lists[widget.id] ?? []} />;
     case "product-summary":
       return <ProductCard productId={cfg.productId as string} data={data} extras={extras} editing={editing} />;
     case "markdown":
@@ -255,6 +286,11 @@ export function widgetTitle(widget: Widget, data: WidgetData): string | undefine
     const product = cfg.productId ? data.products[cfg.productId]?.name : undefined;
     const type = cfg.resourceType ? `${TYPE_LABEL[cfg.resourceType]}s` : "Resources";
     return product ? `${product} · ${type}` : type;
+  }
+  if (widget.type === "hosts") {
+    const product = (widget.config as { productId?: string }).productId;
+    const name = product ? data.products[product]?.name : undefined;
+    return name ? `${name} · Hosts` : "Hosts";
   }
   if (widget.type === "link-group") return "Links";
   return undefined;

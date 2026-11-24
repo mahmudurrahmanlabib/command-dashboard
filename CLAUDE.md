@@ -11,7 +11,7 @@ The source of truth for the product is the PRD v1.0 plus `docs/prd/v1.1-changes.
 - **Never hard-delete synced resources.** Mark them `missing` (see `syncConnection`).
 - **Layouts:** validate with `normalizeLayout`, and read stored layouts with `parseStoredLayout`. Stored widgets use `sectionId`. Input widgets use `section`.
 - **Ids** come from `newId(kind)` (prefixed, immutable).
-- **People, organizations, memberships and connections come from `command.yaml`** (`syncCommandConfig`, ADR-0007). Never add sign-up, invitation or "create organization" flows; `auth.ts` blocks those endpoints.
+- **People, organizations, memberships and connections come from `command.yaml`** (`syncCommandConfig`, ADR-0007) **or are managed in Command** (`people-admin.ts`, `connections-admin.ts`, ADR-0012). Whatever is changed in Command is marked (`person_settings`, `organization_settings.*_in_ui`, `connection.managed_in_ui`) and the sync must not overwrite it. Never add self sign-up or email invitations; `auth.ts` keeps Better Auth's own endpoints closed. Each person's **personal space** (ADR-0011) has them as its only member, and nothing can add anyone to it.
 - **Health reads** go through `@command/core/health` (they filter by `visibleResourceCondition`). Incident titles are provider text: render as text.
 - **UI follows the "Command — Core Loop" design canvas** (ADR-0010). Use the design tokens and classes in `globals.css` (`--muted` is a text color), the wrappers in `components/cmd/`, and the shell in `components/shell/`. Every `(app)` page renders `<OrgScope>`, then `<TopBar>`, `PageHeader`, `PageBody`. Design new screens on the canvas first.
 

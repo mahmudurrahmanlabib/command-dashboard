@@ -4,7 +4,8 @@
  * without secrets) and the Rules page (where each rule came from).
  *
  * Everything here is read-only. People, organizations, memberships and
- * connections change only by editing command.yaml and restarting (ADR-0007).
+ * connections change in command.yaml (ADR-0007) or in Command through
+ * people-admin.ts and connections-admin.ts (ADR-0012).
  *
  * Who sees what:
  *  - Members of an organization: anyone who can read that organization.
@@ -59,6 +60,10 @@ export type OrgPeopleView = {
   aiAccess: "off" | "read" | "read_write";
   /** The viewer's own role here. */
   viewerRole: OrgRole;
+  /** A person's own space: no members to manage. */
+  personal: boolean;
+  /** What was changed in Command, so command.yaml no longer manages it. */
+  inCommand: { created: boolean; details: boolean; members: boolean };
   members: PersonView[];
 };
 
@@ -157,6 +162,10 @@ export async function getPeopleAndAccess(db: Tx, ctx: AuthContext): Promise<Peop
           slug: schema.organization.slug,
           logo: schema.organization.logo,
           aiAccess: schema.organizationSettings.aiAccess,
+          personalForUserId: schema.organizationSettings.personalForUserId,
+          createdInUi: schema.organizationSettings.createdInUi,
+          detailsInUi: schema.organizationSettings.detailsInUi,
+          membersInUi: schema.organizationSettings.membersInUi,
         })
         .from(schema.organization)
         .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.organizationId, schema.organization.id))
@@ -192,6 +201,8 @@ export async function getPeopleAndAccess(db: Tx, ctx: AuthContext): Promise<Peop
     logo: o.logo,
     aiAccess: o.aiAccess ?? "read_write",
     viewerRole: ctx.roleIn(o.id)!,
+    personal: o.personalForUserId !== null,
+    inCommand: { created: Boolean(o.createdInUi), details: Boolean(o.detailsInUi), members: Boolean(o.membersInUi) },
     members: memberRows
       .filter((m) => m.organizationId === o.id)
       .flatMap((m) => {
@@ -250,7 +261,8 @@ async function effectiveConfig(db: Tx, orgIds: string[] | null): Promise<Effecti
     .select({ id: schema.organization.id, slug: schema.organization.slug, name: schema.organization.name, aiAccess: schema.organizationSettings.aiAccess })
     .from(schema.organization)
     .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.organizationId, schema.organization.id))
-    .where(orgIds ? inArray(schema.organization.id, orgIds) : undefined)
+    // Personal spaces aren't in the file (ADR-0011).
+    .where(and(isNull(schema.organizationSettings.personalForUserId), orgIds ? inArray(schema.organization.id, orgIds) : undefined))
     .orderBy(schema.organization.createdAt, schema.organization.name);
   const ids = orgs.map((o) => o.id);
 

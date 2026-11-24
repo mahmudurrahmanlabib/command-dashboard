@@ -4,6 +4,7 @@
  * read as plain strings and rendered as text, never interpreted.
  */
 import { FilterIcon } from "lucide-react";
+import type { ResourceDetails } from "@command/core";
 import { providerIconSrc } from "@/components/cmd/provider-logo";
 import { TYPE_LABEL, hostOf } from "@/components/resource-bits";
 import { cn } from "@/lib/utils";
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils";
 /** Group headings and filter pills: "Containers", "Domains". */
 export const TYPE_PLURAL: Record<string, string> = {
   application: "Applications",
+  website: "Websites",
   domain: "Domains",
   server: "Servers",
   container: "Containers",
@@ -22,9 +24,30 @@ export const TYPE_PLURAL: Record<string, string> = {
 };
 
 /** The order types are listed in: what people open first, infrastructure after. */
-export const TYPE_ORDER = ["application", "url", "service", "domain", "container", "server", "repository", "monitor", "custom"];
+export const TYPE_ORDER = ["application", "website", "url", "service", "domain", "container", "server", "repository", "monitor", "custom"];
 
-type FactSource = { type: string; url?: string | null; metadata?: Record<string, unknown> | null; status?: string };
+type FactSource = { type: string; url?: string | null; metadata?: Record<string, unknown> | null; status?: string; hostingProvider?: string | null; hostingRegion?: string | null };
+
+/** What a person wrote about a resource (address, sign-in, cost, tags). Core validated it when it was saved. */
+export function detailsOf(metadata: Record<string, unknown> | null | undefined): ResourceDetails {
+  const manual = metadata?.manual;
+  return manual && typeof manual === "object" ? (manual as ResourceDetails) : {};
+}
+
+/** "ssh, labib, Azure, israelcentral, chatwoot": how a host is reached, where it runs, and its tags. */
+export function hostSubline(r: Pick<FactSource, "metadata" | "hostingProvider" | "hostingRegion">): string {
+  const d = detailsOf(r.metadata);
+  return [d.sshUser || d.address ? "ssh" : null, d.sshUser, r.hostingProvider, r.hostingRegion, ...(d.tags ?? [])].filter(Boolean).join(", ");
+}
+
+/** "$42.50" for an amount and a three-letter currency; plain text if the currency is unknown. */
+export function money(amount: number, currency = "USD"): string {
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency }).format(amount);
+  } catch {
+    return `${amount} ${currency}`;
+  }
+}
 
 function fact(metadata: Record<string, unknown> | null | undefined, provider: string, key: string): string | undefined {
   const p = metadata?.[provider];
@@ -63,6 +86,12 @@ export function StatusText({ resource }: { resource: FactSource }) {
 
 /** The mono line under a resource's name: "atlasagents-api:1.4 · demo-host-1", "account Sovereign", or its host. */
 export function resourceSubline(r: FactSource): string {
+  // Servers, and anything someone wrote reach details or tags for, read like a host card.
+  const d = detailsOf(r.metadata);
+  if (r.type === "server" || d.address || d.sshUser || d.tags?.length) {
+    const mine = hostSubline(r);
+    if (mine) return mine;
+  }
   const image = fact(r.metadata, "docker", "image");
   const host = fact(r.metadata, "docker", "host");
   if (image || host) return [image?.split("/").pop(), host].filter(Boolean).join(" · ");

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { OrgHealth, OrgPending } from "@command/core";
 import { Chip, NotchArrow, type Tone } from "@/components/cmd/primitives";
 import { EntityLogo } from "@/components/logo";
+import { PersonalMark } from "@/components/shell/personal-mark";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -20,7 +21,7 @@ export function waitingLabel(pending: OrgPending | undefined) {
   return `${plural(pending.newResources, noun, noun === "repository" ? "repositories" : `${noun}s`)} waiting`;
 }
 
-/** One organization on Home: logo, counts, uptime and issue status, in a notched card. */
+/** One organization (or your personal space) on Home: logo, counts, uptime and issue status, in a notched card. */
 export function OrgCard({
   org,
   href,
@@ -29,7 +30,7 @@ export function OrgCard({
   health,
   pending,
 }: {
-  org: { id: string; name: string; logo: string | null };
+  org: { id: string; name: string; logo: string | null; personal?: boolean };
   href: string;
   resources: number;
   products: number;
@@ -41,7 +42,7 @@ export function OrgCard({
   return (
     <Link href={href} className="nc flex flex-col gap-3.5 p-[18px]" style={{ minHeight: 176 }}>
       <NotchArrow />
-      <EntityLogo name={org.name} logo={org.logo} size={44} />
+      {org.personal && !org.logo ? <PersonalMark size={44} /> : <EntityLogo name={org.name} logo={org.logo} size={44} />}
       <span className="flex min-w-0 flex-col">
         <span className="disp truncate" style={{ fontSize: 20, fontWeight: 500 }}>{org.name}</span>
         <span style={{ fontSize: 12.5, color: "var(--faint)" }}>

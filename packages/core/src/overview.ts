@@ -266,6 +266,7 @@ export async function listConnections(db: Tx, ctx: AuthContext, organizationId?:
       ownerOrganizationId: schema.connection.ownerOrganizationId,
       config: schema.connection.config,
       enabled: schema.connection.enabled,
+      managedInUi: schema.connection.managedInUi,
       lastSyncAt: schema.connection.lastSyncAt,
       lastError: schema.connection.lastError,
       createdAt: schema.connection.createdAt,

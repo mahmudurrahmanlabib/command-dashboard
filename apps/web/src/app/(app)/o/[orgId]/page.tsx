@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getPendingByOrg, listDashboardSummaries, listOrgMembers, listProducts, searchResources } from "@command/core";
+import { PersonalMark } from "@/components/shell/personal-mark";
+import { getPendingByOrg, listDashboardSummaries, listOrgMembers, listPeople, listProducts, searchResources, type OrgRole } from "@command/core";
+import { AddMemberButton, EditOrganizationButton, MemberControls } from "@/components/admin/manage";
 import { Chip, NotchArrow, PageBody, PageHeader, SectionHead, Stat } from "@/components/cmd/primitives";
 import { DashboardCard } from "@/components/dashboard/dashboard-card";
 import { PendingBanner } from "@/components/dashboard/pending-banner";
@@ -33,11 +35,16 @@ export default async function OrgPage({ params, searchParams }: { params: Promis
 
   const canOrganize = ctx.can("resource:organize", orgId);
   const canEditDashboards = ctx.can("dashboard:write", orgId);
-  const [products, resources, members, pendingAll] = await Promise.all([
+  // Personal spaces have no members to manage and keep their name.
+  const canManageMembers = !org.personal && ctx.can("member:manage", orgId);
+  const canUpdateOrg = !org.personal && ctx.can("org:update", orgId);
+  const viewerIsOwner = org.role === "owner";
+  const [products, resources, members, pendingAll, people] = await Promise.all([
     listProducts(db, ctx, orgId),
     searchResources(db, ctx, { organizationId: orgId, limit: 200 }),
     listOrgMembers(db, ctx, orgId),
     getPendingByOrg(db, ctx),
+    canManageMembers ? listPeople(db, ctx) : Promise.resolve([]),
   ]);
   const pending = pendingAll[orgId];
   const productNames = Object.fromEntries(products.map((p) => [p.id, p.name]));
@@ -61,17 +68,28 @@ export default async function OrgPage({ params, searchParams }: { params: Promis
           </>
         }
       >
-        <LogoButton target={{ kind: "organization", id: orgId }} name={org.name} logo={org.logo} canEdit={ctx.can("org:update", orgId)} iconSearch={iconSearch} size={60} />
+        <LogoButton
+          target={{ kind: "organization", id: orgId }}
+          name={org.name}
+          logo={org.logo}
+          canEdit={ctx.can("org:update", orgId)}
+          iconSearch={iconSearch}
+          size={60}
+          placeholder={org.personal ? <PersonalMark size={60} /> : undefined}
+        />
         <div className="flex min-w-0 flex-col gap-0.5">
           <h1 className="disp m-0 truncate" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>{org.name}</h1>
           <span className="text-[13px]" style={{ color: "var(--muted)" }}>
-            {ROLE_LABEL[org.role] ?? org.role} · {plural(members.length, "member")} · {plural(dashboards.length, "dashboard")}
+            {org.personal
+              ? `Your own space. Only you can see it · ${plural(dashboards.length, "dashboard")}`
+              : `${ROLE_LABEL[org.role] ?? org.role} · ${plural(members.length, "member")} · ${plural(dashboards.length, "dashboard")}`}
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
           {canEditDashboards && <CreateDashboardButton organizationId={orgId} organizationName={org.name} style={dashboards.length ? "sm" : "solid"} />}
           {canOrganize && <CreateProductButton organizationId={orgId} style="sm" />}
           {canOrganize && <AddResourceButton organizationId={orgId} products={products} style="sm" />}
+          {canUpdateOrg && <EditOrganizationButton org={{ id: orgId, name: org.name, slug: org.slug }} size="sm" />}
         </div>
       </PageHeader>
 
@@ -177,10 +195,21 @@ export default async function OrgPage({ params, searchParams }: { params: Promis
           )}
         </section>
 
+        {!org.personal && (
         <section aria-labelledby="sec-members" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2.5">
             <SectionHead id="sec-members" count={members.length}>Members</SectionHead>
-            <span className="text-[13px]" style={{ color: "var(--muted)" }}>From command.yaml</span>
+            <span className="text-[13px]" style={{ color: "var(--muted)" }}>{canManageMembers ? "Manage here or in command.yaml" : "Owners and admins manage members"}</span>
+            {canManageMembers && (
+              <span className="ml-auto">
+                <AddMemberButton
+                  orgId={orgId}
+                  orgName={org.name}
+                  viewerIsOwner={viewerIsOwner}
+                  people={people.filter((p) => !p.blocked && !members.some((m) => m.userId === p.userId))}
+                />
+              </span>
+            )}
           </div>
           <ul className="card m-0 list-none p-0">
             {members.map((m, i) => (
@@ -192,11 +221,16 @@ export default async function OrgPage({ params, searchParams }: { params: Promis
                   <span className="truncate font-medium">{m.name}{m.userId === session.user.id ? " (you)" : ""}</span>
                   <span className="mono truncate" style={{ color: "var(--faint)" }}>{m.username}</span>
                 </span>
-                <Chip>{ROLE_LABEL[m.role] ?? m.role}</Chip>
+                {canManageMembers ? (
+                  <MemberControls orgId={orgId} userId={m.userId} name={m.name} role={m.role as OrgRole} viewerIsOwner={viewerIsOwner} />
+                ) : (
+                  <Chip>{ROLE_LABEL[m.role] ?? m.role}</Chip>
+                )}
               </li>
             ))}
           </ul>
         </section>
+        )}
       </PageBody>
     </>
   );

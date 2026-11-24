@@ -1,0 +1,3 @@
+ALTER TABLE "organization_settings" ADD COLUMN "personal_for_user_id" text;--> statement-breakpoint
+ALTER TABLE "organization_settings" ADD CONSTRAINT "organization_settings_personal_for_user_id_user_id_fk" FOREIGN KEY ("personal_for_user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "organization_settings" ADD CONSTRAINT "organization_settings_personal_for_user_id_unique" UNIQUE("personal_for_user_id");

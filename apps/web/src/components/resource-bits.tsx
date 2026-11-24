@@ -4,6 +4,7 @@ import {
   ContainerIcon,
   GitBranchIcon,
   GlobeIcon,
+  PanelsTopLeftIcon,
   HeartPulseIcon,
   LinkIcon,
   PuzzleIcon,
@@ -17,6 +18,7 @@ import { cn } from "@/lib/utils";
 
 export const TYPE_ICON: Record<string, LucideIcon> = {
   application: AppWindowIcon,
+  website: PanelsTopLeftIcon,
   domain: GlobeIcon,
   server: ServerIcon,
   container: ContainerIcon,
@@ -29,6 +31,7 @@ export const TYPE_ICON: Record<string, LucideIcon> = {
 
 export const TYPE_LABEL: Record<string, string> = {
   application: "Application",
+  website: "Website",
   domain: "Domain",
   server: "Server",
   container: "Container",

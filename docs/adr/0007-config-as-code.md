@@ -1,6 +1,6 @@
 # ADR-0007: People, organizations and accounts are declared in command.yaml
 
-- **Status:** Accepted (2026-11-16). Replaces the sign-up, invitation and setup-wizard parts of ADR-0003.
+- **Status:** Accepted (2026-11-16). Replaces the sign-up, invitation and setup-wizard parts of ADR-0003. Amended by ADR-0012: the same things can also be changed in Command, and what's changed there wins.
 
 ## Context
 

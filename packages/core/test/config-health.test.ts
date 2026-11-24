@@ -105,8 +105,9 @@ describe("command.yaml sync", () => {
   it("creates users, organizations, memberships, AI access and encrypted connections", async () => {
     const r = await syncCommandConfig(db, parseCommandConfig(YAML(), env), hasher);
     expect(r.users.created).toBe(2);
-    expect(r.organizations.created).toBe(2);
-    expect(r.memberships.added).toBe(3);
+    // Two from the file, plus a personal space for each of the two people.
+    expect(r.organizations.created).toBe(4);
+    expect(r.memberships.added).toBe(5);
 
     const [owner] = await db.select().from(schema.user).where(eq(schema.user.username, "cfg-owner"));
     expect(owner).toMatchObject({ role: "admin", twoFactorRequired: true, banned: false });

@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { newId, schema, type Database, type Tx } from "@command/db";
-import type { AuthContext } from "./authz";
+import { visibleResourceCondition, type AuthContext } from "./authz";
 import { recordAudit } from "./audit";
 import { CommandError, notFound } from "./errors";
 
@@ -20,7 +20,7 @@ import { MEDIA_PATH_PREFIX } from "./media-path";
 export { MEDIA_PATH_PREFIX, isMediaPath } from "./media-path";
 export const LOGO_MAX_BYTES = 1_000_000;
 
-export type LogoTarget = { kind: "organization" | "product"; id: string };
+export type LogoTarget = { kind: "organization" | "product" | "resource"; id: string };
 
 const SVG_DANGER = /<script|<foreignObject|\son[a-z]+\s*=|javascript:|<iframe|<embed|<object/i;
 
@@ -52,6 +52,16 @@ async function loadTarget(db: Tx, ctx: AuthContext, target: LogoTarget) {
     if (!org || !ctx.can("org:read", org.id)) throw notFound("Organization");
     ctx.assert("org:update", org.id);
     return { organizationId: org.id, current: org.logo };
+  }
+  if (target.kind === "resource") {
+    const [res] = await db
+      .select({ id: schema.resource.id, organizationId: schema.resource.organizationId, icon: schema.resource.icon })
+      .from(schema.resource)
+      .where(and(eq(schema.resource.id, target.id), visibleResourceCondition(ctx)));
+    if (!res) throw notFound("Resource");
+    if (!res.organizationId) throw new CommandError("invalid", "Place this resource in an organization before giving it an icon.");
+    ctx.assert("resource:organize", res.organizationId);
+    return { organizationId: res.organizationId, current: res.icon };
   }
   const [product] = await db.select({ id: schema.product.id, organizationId: schema.product.organizationId, icon: schema.product.icon }).from(schema.product).where(eq(schema.product.id, target.id));
   if (!product || !ctx.can("resource:read", product.organizationId)) throw notFound("Product");
@@ -87,6 +97,7 @@ export async function setLogo(
       logo = `${MEDIA_PATH_PREFIX}${id}`;
     }
     if (target.kind === "organization") await tx.update(schema.organization).set({ logo }).where(eq(schema.organization.id, target.id));
+    else if (target.kind === "resource") await tx.update(schema.resource).set({ icon: logo }).where(eq(schema.resource.id, target.id));
     else await tx.update(schema.product).set({ icon: logo }).where(eq(schema.product.id, target.id));
 
     if (current?.startsWith(MEDIA_PATH_PREFIX)) {
@@ -105,6 +116,12 @@ export async function setLogo(
     });
     return { logo };
   });
+}
+
+/** A resource's own icon follows it when it moves to another organization, so its new readers can load it. */
+export async function moveResourceIcon(tx: Tx, icon: string | null | undefined, organizationId: string) {
+  if (!icon?.startsWith(MEDIA_PATH_PREFIX)) return;
+  await tx.update(schema.media).set({ organizationId }).where(eq(schema.media.id, icon.slice(MEDIA_PATH_PREFIX.length)));
 }
 
 /** An uploaded image, if the viewer can read the organization it belongs to. */

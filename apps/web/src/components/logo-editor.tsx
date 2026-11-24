@@ -8,11 +8,12 @@
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { SearchIcon, UploadIcon, XIcon } from "lucide-react";
+import { PencilIcon, SearchIcon, UploadIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { LogoTarget } from "@command/core";
 import { applyIconLogoAction, removeLogoAction, searchIconsAction, uploadLogoAction } from "@/app/actions";
 import { EntityLogo, monogram } from "@/components/logo";
+import { useCustomize } from "@/components/shell/customize";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +41,8 @@ export function LogoButton({
   canEdit,
   iconSearch = true,
   scope,
+  placeholder,
+  shape = "circle",
 }: {
   target: LogoTarget;
   name: string;
@@ -49,8 +52,14 @@ export function LogoButton({
   iconSearch?: boolean;
   /** Where the logo shows, for "Your logo replaces it everywhere in weDevs". Defaults to the name. */
   scope?: string;
+  /** Shown instead of the monogram when there is no logo yet (a resource shows its type icon). */
+  placeholder?: React.ReactNode;
+  /** Resources use a rounded square; organizations and products a circle. */
+  shape?: "circle" | "rounded";
 }) {
   const router = useRouter();
+  // Logos only become clickable after "Edit logos and icons" in the top bar's Edit menu.
+  const { icons: changing } = useCustomize();
   const [open, setOpen] = useState(false);
   const [staged, setStaged] = useState<Staged>(null);
   const [query, setQuery] = useState("");
@@ -119,8 +128,14 @@ export function LogoButton({
       router.refresh();
     });
 
-  if (!canEdit) return <EntityLogo name={name} logo={logo} size={size} />;
-  const badge = size >= 48 ? 24 : Math.max(16, Math.round(size * 0.5));
+  const radius = shape === "circle" ? "50%" : Math.round(size * 0.3);
+  const face = !logo && placeholder ? placeholder : shape === "rounded" && logo ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={logo} alt="" width={size} height={size} className="shrink-0 object-contain" style={{ width: size, height: size, borderRadius: radius, background: "var(--card2)" }} />
+  ) : (
+    <EntityLogo name={name} logo={logo} size={size} />
+  );
+  if (!canEdit || !changing) return face;
   const where = scope ?? name;
   const note =
     staged?.kind === "file"
@@ -135,10 +150,11 @@ export function LogoButton({
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={`Change the ${name} logo`} className="avbtn no-drag" style={{ width: size, height: size }}>
-        <EntityLogo name={name} logo={logo} size={size} />
-        <span className="badge" aria-hidden="true" style={{ width: badge, height: badge }}>
-          <UploadIcon style={{ width: badge / 2, height: badge / 2 }} />
+      <button type="button" onClick={() => setOpen(true)} aria-label={`Edit the ${name} logo`} className="logo-edit no-drag" style={{ width: size, height: size, borderRadius: radius }}>
+        {face}
+        <span className="ov" aria-hidden="true" style={{ borderRadius: radius, fontSize: size >= 48 ? 12 : 10 }}>
+          <PencilIcon style={{ width: size >= 48 ? 16 : 12, height: size >= 48 ? 16 : 12 }} />
+          {size >= 40 && "Edit"}
         </span>
       </button>
 

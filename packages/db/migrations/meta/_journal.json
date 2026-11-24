@@ -22,6 +22,34 @@
       "when": 1794842188693,
       "tag": "0002_fine_prowler",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795178775892,
+      "tag": "0003_supreme_ultimo",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795180657797,
+      "tag": "0004_parallel_bishop",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795249746572,
+      "tag": "0005_hard_post",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795250437980,
+      "tag": "0006_lean_gladiator",
+      "breakpoints": true
     }
   ]
 }

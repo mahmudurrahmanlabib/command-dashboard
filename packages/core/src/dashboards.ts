@@ -54,13 +54,14 @@ export async function getDashboard(db: Tx, ctx: AuthContext, id: string) {
     data.products[p.id] = { id: p.id, name: p.name, logo: p.logo, counts: Object.fromEntries(counts.map((c) => [c.type, c.n])) };
   }
   for (const w of layout.widgets) {
-    if (w.type !== "resource-list") continue;
+    if (w.type !== "resource-list" && w.type !== "hosts") continue;
+    const hosts = w.type === "hosts";
     const cfg = w.config as { productId?: string; resourceType?: ResourceRow["type"]; limit?: number };
     const { items } = await searchResources(db, ctx, {
       organizationId: row.organizationId,
       productId: cfg.productId,
-      type: cfg.resourceType,
-      limit: cfg.limit ?? 10,
+      type: hosts ? "server" : cfg.resourceType,
+      limit: cfg.limit ?? (hosts ? 12 : 10),
     });
     data.lists[w.id] = items;
   }
@@ -176,7 +177,7 @@ const HEALTH_SECTION: LayoutInput = {
 export async function buildTemplateLayout(db: Tx, ctx: AuthContext, organizationId: string, template: DashboardTemplate): Promise<LayoutInput> {
   if (template === "blank") return { schemaVersion: 1, sections: [{ title: "Overview" }], widgets: [{ section: "Overview", type: "clock", config: {} }] };
   const { items } = await searchResources(db, ctx, { organizationId, limit: 200 });
-  const launchable = items.filter((r) => r.url && ["application", "service", "url"].includes(r.type));
+  const launchable = items.filter((r) => r.url && ["application", "website", "service", "url"].includes(r.type));
   if (template === "launcher") {
     return {
       schemaVersion: 1,

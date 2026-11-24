@@ -14,6 +14,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Database } from "@command/db";
 import {
+  aiSafeMetadata,
   AuthContext,
   CommandError,
   MAX_OPERATIONS,
@@ -91,7 +92,8 @@ export function createCommandMcpServer(opts: CommandMcpOptions): McpServer {
     source: r.source,
     assignedVia: r.assignedVia,
     status: r.status,
-    metadata: r.metadata,
+    // A person's own details (addresses, sign-in, costs, notes) are not sent to AI clients.
+    metadata: aiSafeMetadata(r.metadata),
     link: `${base}/r/${r.id}`,
   });
 

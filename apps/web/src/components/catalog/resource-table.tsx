@@ -5,7 +5,7 @@
  */
 import Link from "next/link";
 import type { CatalogResource } from "@command/core";
-import { ResourceIcon } from "@/components/resource-bits";
+import { ResourceLogo } from "@/components/catalog/resource-logo";
 import { Breakable, StatusText, TYPE_ORDER, TYPE_PLURAL, resourceSubline } from "@/components/catalog/resource-facts";
 import { PlacementChip, SourceChip } from "@/components/catalog/catalog-bits";
 
@@ -50,9 +50,7 @@ export function ResourceTable({
               <tr key={r.id}>
                 <td style={{ padding: "13px 18px" }}>
                   <span className="flex items-center gap-3">
-                    <span className="ri" style={{ width: 36, height: 36, borderRadius: 12 }}>
-                      <ResourceIcon type={r.type} className="size-[18px]" />
-                    </span>
+                    <ResourceLogo resource={r} size={36} />
                     <span className="flex min-w-0 flex-col">
                       <Link href={`/r/${r.id}`} className="font-medium hover:underline" style={{ overflowWrap: "anywhere" }}>
                         {r.displayName}

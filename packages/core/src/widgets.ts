@@ -8,6 +8,7 @@ import { z } from "zod";
 
 export const RESOURCE_TYPES = [
   "application",
+  "website",
   "domain",
   "server",
   "container",
@@ -82,6 +83,23 @@ const definitions: WidgetDefinition[] = [
     defaultSize: { w: 4, h: 4 },
     minSize: { w: 3, h: 2 },
     maxSize: { w: 12, h: 12 },
+  },
+  {
+    type: "hosts",
+    title: "Hosts",
+    description:
+      "The organization's servers as cards: icon, name, how each is reached, where it runs and its tags. Optionally one product's servers. Updates as servers are added.",
+    resource: null,
+    config: z
+      .object({
+        productId: z.string().startsWith("prd_").optional(),
+        limit: z.number().int().min(1).max(48).default(12),
+      })
+      .strict(),
+    referencedIds: productRef,
+    defaultSize: { w: 12, h: 3 },
+    minSize: { w: 4, h: 2 },
+    maxSize: { w: 12, h: 8 },
   },
   {
     type: "product-summary",

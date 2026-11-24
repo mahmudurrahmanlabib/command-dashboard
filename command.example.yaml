@@ -15,6 +15,10 @@
 
 version: 1
 
+# Every person also gets a "Personal" space that only they can see, for things that
+# belong to no team. Set to false to turn them off (their data is kept).
+personal_spaces: true
+
 users:
   - username: mahmud               # sign-in name: lowercase letters, digits, . _ -
     name: Mahmudur Rahman

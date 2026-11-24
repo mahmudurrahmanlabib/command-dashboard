@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import type { MoveTargets } from "@command/core";
 import { createProductAction, createResourceAction } from "@/app/actions";
 import { moveResourceAction } from "@/app/(app)/resources/actions";
-import { TYPE_LABEL } from "@/components/resource-bits";
+import { ResourceFields, readResourceForm } from "@/components/catalog/resource-form";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -218,23 +218,14 @@ export function AddResourceButton({ organizationId, productId, productName }: { 
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const router = useRouter();
-  const ids = { name: useId(), url: useId(), type: useId(), desc: useId() };
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const displayName = String(fd.get("displayName") ?? "").trim();
+    const values = readResourceForm(new FormData(e.currentTarget));
     start(async () => {
-      const res = await createResourceAction({
-        organizationId,
-        productId,
-        type: String(fd.get("type") ?? "application"),
-        displayName,
-        url: String(fd.get("url") ?? "").trim(),
-        description: String(fd.get("description") ?? "").trim() || undefined,
-      });
+      const res = await createResourceAction({ organizationId, productId, ...values });
       if (!res.ok) return void toast.error(res.error);
-      toast.success(`Added ${displayName}.`);
+      toast.success(`Added ${values.displayName}.`);
       setOpen(false);
       router.refresh();
     });
@@ -248,35 +239,10 @@ export function AddResourceButton({ organizationId, productId, productName }: { 
           Add resource
         </button>
       </DialogTrigger>
-      <DialogContent className="gap-5 p-5 sm:max-w-md" style={DIALOG_STYLE}>
-        <DialogHead title={`Add to ${productName}`} description="Register an app, link or anything else by hand. Connectors add the rest on every sync." />
+      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-5 sm:max-w-xl" style={DIALOG_STYLE}>
+        <DialogHead title={`Add to ${productName}`} description="Register a server, app, link or anything else by hand. Connectors add the rest on every sync." />
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <div className="field">
-            <label htmlFor={ids.name}>Name</label>
-            <input id={ids.name} name="displayName" className="inp" required maxLength={120} placeholder={`e.g. ${productName} Console`} autoFocus autoComplete="off" />
-          </div>
-          <div className="field">
-            <label htmlFor={ids.url}>
-              URL <span style={{ color: "var(--faint)", fontWeight: 400 }}>(optional)</span>
-            </label>
-            <input id={ids.url} name="url" type="url" className="inp" placeholder="https://" autoComplete="off" />
-          </div>
-          <div className="field">
-            <label htmlFor={ids.type}>Type</label>
-            <select id={ids.type} name="type" className="inp" defaultValue="application">
-              {Object.entries(TYPE_LABEL).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor={ids.desc}>
-              Description <span style={{ color: "var(--faint)", fontWeight: 400 }}>(optional)</span>
-            </label>
-            <input id={ids.desc} name="description" className="inp" maxLength={500} autoComplete="off" />
-          </div>
+          <ResourceFields namePlaceholder={`e.g. ${productName} Console`} />
           <Actions onCancel={() => setOpen(false)} pending={pending} label="Add resource" pendingLabel="Adding…" />
         </form>
       </DialogContent>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChangePasswordButton, EditProfileButton } from "@/components/admin/manage";
 import { headers } from "next/headers";
 import { ArrowLeftIcon, ShieldCheckIcon, UserRoundIcon } from "lucide-react";
 import { PersonAvatar, roleLabel } from "@/components/admin/people";
@@ -68,10 +69,14 @@ export default async function AccountPage() {
                   </span>
                 </dd>
               </dl>
-              <p className="m-0 mt-auto flex gap-2.5" style={{ color: "var(--muted)", fontSize: 13 }}>
+              <div className="mt-auto flex flex-wrap gap-2">
+                <EditProfileButton name={user.name} email={email} />
+                <ChangePasswordButton />
+              </div>
+              <p className="m-0 flex gap-2.5" style={{ color: "var(--muted)", fontSize: 13 }}>
                 <UserRoundIcon className="i flex-none" style={{ width: 16, height: 16, marginTop: 1 }} aria-hidden="true" />
                 <span>
-                  Your name, password and organizations are set in <span className="mono" style={{ color: "var(--text)" }}>command.yaml</span>. Ask whoever runs Command to change them.
+                  Changes here stick, even if <span className="mono" style={{ color: "var(--text)" }}>command.yaml</span> says otherwise. Owners and admins manage your organizations.
                 </span>
               </p>
             </div>

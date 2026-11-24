@@ -12,6 +12,7 @@ import { recordAudit } from "./audit";
 import { notFound } from "./errors";
 import { listOrganizations } from "./orgs";
 import { RULE_FACTS_HELP, ruleMatchSchema } from "./rules";
+import { cleanDetails, resourceDetailsSchema, withDetails } from "./resource-details";
 import { slugify } from "./util";
 import { RESOURCE_TYPES } from "./widgets";
 
@@ -32,6 +33,12 @@ const resourceColumns = {
   metadata: r.metadata,
   lastSyncedAt: r.lastSyncedAt,
   createdAt: r.createdAt,
+  icon: r.icon,
+  // Fully qualified on purpose: Drizzle drops table names in single-table selects.
+  productIcon: sql<string | null>`(select "product"."icon" from "product" where "product"."id" = "resource"."product_id")`,
+  expiresAt: r.expiresAt,
+  hostingProvider: r.hostingProvider,
+  hostingRegion: r.hostingRegion,
 };
 
 export type ResourceRow = {
@@ -49,6 +56,12 @@ export type ResourceRow = {
   metadata: Record<string, unknown>;
   lastSyncedAt: Date | null;
   createdAt: Date;
+  /** Its own icon (`/api/media/<id>`), and its product's, which the UI falls back to. */
+  icon: string | null;
+  productIcon: string | null;
+  expiresAt: Date | null;
+  hostingProvider: string | null;
+  hostingRegion: string | null;
 };
 
 export const searchInputSchema = z.object({
@@ -141,6 +154,17 @@ export const createResourceSchema = z.object({
     .optional()
     .or(z.literal("").transform(() => undefined)),
   description: z.string().trim().max(500).optional(),
+  hostingProvider: z.string().trim().max(80).optional(),
+  hostingRegion: z.string().trim().max(80).optional(),
+  /** When it renews or lapses, as YYYY-MM-DD. */
+  expiresAt: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date")
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  /** A person's own details: address, sign-in, cost, tags. See resource-details.ts. */
+  details: resourceDetailsSchema.optional(),
 });
 
 export async function createResource(db: Tx, ctx: AuthContext, input: z.input<typeof createResourceSchema>) {
@@ -157,6 +181,10 @@ export async function createResource(db: Tx, ctx: AuthContext, input: z.input<ty
     displayName: data.displayName,
     url: data.url,
     description: data.description,
+    hostingProvider: data.hostingProvider || null,
+    hostingRegion: data.hostingRegion || null,
+    expiresAt: data.expiresAt ? new Date(`${data.expiresAt}T00:00:00Z`) : null,
+    metadata: withDetails({}, cleanDetails(data.details)),
     source: "manual",
     organizationId: data.organizationId,
     productId: data.productId ?? null,
@@ -243,6 +271,8 @@ export async function getOrganizingContext(db: Tx, ctx: AuthContext) {
     organizations: orgs.map((o) => ({
       id: o.id,
       name: o.name,
+      /** The person's own space, only theirs: for things that belong to no team. */
+      personal: o.personal,
       yourRole: o.role,
       aiAccess: o.aiAccess,
       canOrganize: ctx.can("resource:organize", o.id),
