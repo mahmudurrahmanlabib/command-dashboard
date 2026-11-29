@@ -11,7 +11,7 @@ import { TodayDate, TopBar } from "@/components/shell/top-bar";
 import { formatDelta, formatMetric } from "@/lib/format";
 import { getShellData } from "@/lib/shell-data";
 
-export const metadata = { title: "Businesses" };
+export const metadata = { title: "Organizations" };
 
 function Figure({ label, kpi, restricted }: { label: string; kpi: { value: number; unit: string; currency: string | null; deltaPct: number | null; higherIsBetter: boolean } | null; restricted?: boolean }) {
   const delta = kpi ? formatDelta(kpi.deltaPct) : null;
@@ -47,33 +47,33 @@ export default async function BusinessesPage({ searchParams }: { searchParams: P
       <PageHeader
         stats={
           <>
-            <Stat value={businesses.length} label={businesses.length === 1 ? "Business" : "Businesses"} />
+            <Stat value={businesses.length} label={businesses.length === 1 ? "Organization" : "Organizations"} />
             <Stat value={withRevenue} badge="reporting revenue" tone={withRevenue ? "ok" : "default"} label="With revenue" />
             <Stat value={failing} badge={failing ? "sources failing" : "all syncing"} tone={failing ? "bad" : "ok"} label="Source problems" />
           </>
         }
       >
-        <PageTitle>Businesses</PageTitle>
+        <PageTitle>Organizations</PageTitle>
       </PageHeader>
       <PageBody>
         <section aria-labelledby="biz-h" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2.5">
             <SectionHead id="biz-h" count={businesses.length}>Portfolio</SectionHead>
-            <span className="text-[13px]" style={{ color: "var(--muted)" }}>Each organization is a business; its products sit under it</span>
+            <span className="text-[13px]" style={{ color: "var(--muted)" }}>Each organization with its products under it</span>
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              <RangePills days={days} path="/businesses" />
+              <RangePills days={days} path="/organizations" />
               {ctx.principal.isInstanceAdmin && <NewOrganizationButton />}
             </div>
           </div>
           {businesses.length === 0 ? (
             <div className="card p-10 text-center">
-              <p className="disp m-0 text-xl" style={{ fontWeight: 500 }}>No businesses yet</p>
+              <p className="disp m-0 text-xl" style={{ fontWeight: 500 }}>No organizations yet</p>
               <p className="m-0 mt-1" style={{ color: "var(--muted)" }}>Organizations show up here. Instance admins can add one; then connect Stripe, analytics and more on Connections.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {businesses.map((b) => (
-                <Link key={b.id} href={`/businesses/${b.id}?range=${days}`} className="nc flex flex-col gap-4 p-[18px]" style={{ minHeight: 230 }}>
+                <Link key={b.id} href={`/organizations/${b.id}?range=${days}`} className="nc flex flex-col gap-4 p-[18px]" style={{ minHeight: 230 }}>
                   <NotchArrow />
                   <span className="flex items-center gap-3 pr-12">
                     {b.personal && !b.logo ? <PersonalMark size={44} /> : <EntityLogo name={b.name} logo={b.logo} size={44} />}

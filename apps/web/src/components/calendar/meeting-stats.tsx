@@ -108,10 +108,10 @@ export function MeetingInsights({ a, orgNames }: { a: MeetingAnalytics; orgNames
           )}
         </section>
         <section className="hc" style={{ gridColumn: "span 6" }} aria-labelledby="mi-biz">
-          <h3 id="mi-biz" className="disp m-0" style={{ fontSize: 19, fontWeight: 500 }}>By business</h3>
+          <h3 id="mi-biz" className="disp m-0" style={{ fontSize: 19, fontWeight: 500 }}>By organization</h3>
           <span className="text-[12.5px]" style={{ color: "var(--faint)" }}>This month, from tags and calendar settings</span>
           {a.byBusiness.length ? (
-            <HBars items={a.byBusiness.map((b) => ({ label: b.organizationId ? (orgNames[b.organizationId] ?? "A business you can’t see") : "Not tagged", value: b.hours, sub: `${b.meetings} meetings` }))} format={formatHours} />
+            <HBars items={a.byBusiness.map((b) => ({ label: b.organizationId ? (orgNames[b.organizationId] ?? "An organization you can’t see") : "Not tagged", value: b.hours, sub: `${b.meetings} meetings` }))} format={formatHours} />
           ) : (
             <p className="m-0 text-[13px]" style={{ color: "var(--muted)" }}>No meetings this month yet.</p>
           )}

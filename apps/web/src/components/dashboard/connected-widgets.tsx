@@ -14,6 +14,7 @@ import { LineChart } from "@/components/charts/charts";
 import { Chip, ago, type Tone } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { ActivityList, AgendaList } from "@/components/connected/feeds";
+import { DEFAULT_KPIS, KPI_CHOICES } from "@command/core/widgets";
 import { KpiTile, deltaTone } from "@/components/kpi/kpi-tile";
 import { formatDelta, formatMetric } from "@/lib/format";
 
@@ -42,20 +43,16 @@ export function WidgetError({ message }: { message: string }) {
 
 const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-function BusinessKpis({ kpis, canSeeFinance, days }: { kpis: Record<string, Kpi>; canSeeFinance: boolean; days: number }) {
-  const items: [string, string, boolean][] = [
-    ["revenue", `Revenue, ${days} d`, true],
-    ["mrr", "MRR", true],
-    ["arr", "ARR", true],
-    ["profit", `Profit, ${days} d`, true],
-    ["customers_total", "Customers", false],
-    ["customers_new", `New customers, ${days} d`, false],
-    ["churn_rate", "Churn", false],
-    ["visitors", `Visitors, ${days} d`, false],
-  ];
+function BusinessKpis({ kpis, canSeeFinance, days, keys, title }: { kpis: Record<string, Kpi>; canSeeFinance: boolean; days: number; keys?: string[]; title?: string }) {
+  const chosen = keys?.length ? keys : DEFAULT_KPIS;
+  const items: [string, string, boolean][] = chosen.flatMap((key) => {
+    const c = KPI_CHOICES.find((x) => x.key === key);
+    return c ? [[c.key, c.flow ? `${c.label}, ${days} d` : c.label, c.financial] as [string, string, boolean]] : [];
+  });
+  const cols = Math.min(items.length, 4);
   return (
-    <section className="card flex h-full flex-col justify-center overflow-hidden p-5" aria-label="Business KPIs">
-      <div className="grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-4">
+    <section className="card flex h-full flex-col justify-center overflow-hidden p-5" aria-label={title || "Key numbers"}>
+      <div className={`grid grid-cols-2 gap-x-5 gap-y-4 ${cols >= 4 ? "sm:grid-cols-4" : cols === 3 ? "sm:grid-cols-3" : ""}`}>
         {items.map(([key, label, financial]) => {
           const k = financial && !canSeeFinance ? null : (kpis[key] ?? (key === "customers_total" ? kpis.customers_active : undefined));
           const delta = k ? formatDelta(k.deltaPct) : null;
@@ -176,7 +173,7 @@ export function ConnectedWidget({ widget, data, metricLabels }: { widget: Widget
     }
     case "business-kpis": {
       const d = extra as { kpis: Record<string, Kpi>; canSeeFinance: boolean; days: number };
-      return <BusinessKpis kpis={d.kpis} canSeeFinance={d.canSeeFinance} days={d.days} />;
+      return <BusinessKpis kpis={d.kpis} canSeeFinance={d.canSeeFinance} days={d.days} keys={(widget.config as { kpis?: string[] }).kpis} title={widget.title} />;
     }
     case "activity-feed":
       return (

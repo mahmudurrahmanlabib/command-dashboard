@@ -108,7 +108,7 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
             <span className="sr-only">(opens in a new tab)</span>
           </a>
         )}
-        <Link className="pill" href={`/businesses/${org.id}?product=${product.id}`}>
+        <Link className="pill" href={`/organizations/${org.id}?product=${product.id}`}>
           Metrics and activity
         </Link>
       </PageHeader>

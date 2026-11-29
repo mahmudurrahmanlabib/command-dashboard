@@ -70,7 +70,7 @@ export async function getBusinessProfile(db: Tx, ctx: AuthContext, organizationI
 
 /** Owners and admins set the business profile, in Command only. */
 export async function updateBusinessProfile(db: Tx, ctx: AuthContext, organizationId: string, input: z.input<typeof businessProfileSchema>) {
-  if (ctx.principal.via === "mcp") throw forbidden("AI clients can't change business settings");
+  if (ctx.principal.via === "mcp") throw forbidden("AI clients can't change organization settings");
   ctx.assert("org:update", organizationId);
   const data = businessProfileSchema.parse(input);
   const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined && v !== ""));
@@ -264,7 +264,7 @@ export async function getBusinessOverview(
   const now = opts.now ?? new Date();
   const orgs = await listOrganizations(db, ctx);
   const org = orgs.find((o) => o.id === opts.organizationId);
-  if (!org || !ctx.can("resource:read", org.id)) throw notFound("Business");
+  if (!org || !ctx.can("resource:read", org.id)) throw notFound("Organization");
   let product: BusinessOverview["product"] = null;
   if (opts.productId) {
     const [p] = await db.select().from(schema.product).where(eq(schema.product.id, opts.productId));
@@ -362,5 +362,5 @@ export async function getBusinessOverview(
 }
 
 export function assertBusinessScope(ctx: AuthContext, organizationId: string) {
-  if (!ctx.can("resource:read", organizationId)) throw new CommandError("not_found", "Business not found");
+  if (!ctx.can("resource:read", organizationId)) throw new CommandError("not_found", "Organization not found");
 }

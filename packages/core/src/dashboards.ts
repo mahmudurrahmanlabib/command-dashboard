@@ -7,7 +7,7 @@ import { CommandError, notFound } from "./errors";
 import { getDomainExpiry, getHosting, getIssues, getUptime, type DomainExpiry, type Hosting, type Issues, type Uptime } from "./health";
 import { getActivityFeed } from "./activity";
 import { getAiOverview, type AiOverview } from "./ai";
-import { deriveKpis, FINANCIAL_KEYS, GROWTH_KEYS } from "./business";
+import { deriveKpis, FINANCIAL_KEYS, GROWTH_KEYS, OPERATIONAL_KEYS } from "./business";
 import { getMeetingAnalytics, getUnifiedEvents, type MeetingAnalytics, type UnifiedEvent } from "./calendar";
 import { listIntegrations, type IntegrationView } from "./integrations";
 import { getMetricKpis, metricDefinition } from "./metrics";
@@ -181,7 +181,7 @@ export async function getDashboard(db: Tx, ctx: AuthContext, id: string, opts: {
           break;
         }
         case "business-kpis": {
-          const kpis = deriveKpis(await getMetricKpis(db, ctx, scope, { keys: [...FINANCIAL_KEYS, ...GROWTH_KEYS], days: days ?? 30 }));
+          const kpis = deriveKpis(await getMetricKpis(db, ctx, scope, { keys: [...FINANCIAL_KEYS, ...GROWTH_KEYS, ...OPERATIONAL_KEYS], days: days ?? 30 }));
           data.extra[w.id] = { kpis, canSeeFinance: ctx.can("finance:read", row.organizationId), days: days ?? 30 };
           break;
         }
@@ -463,4 +463,91 @@ export async function listDashboardVersions(db: Tx, ctx: AuthContext, dashboardI
     .where(eq(schema.dashboardVersion.dashboardId, dashboardId))
     .orderBy(desc(schema.dashboardVersion.revision))
     .limit(50);
+}
+
+/* Organization and product overviews ---------------------------------------- */
+
+/**
+ * The starting layout of an organization's (or one product's) overview page.
+ * Each group of numbers is its own widget, so people keep what they use and
+ * remove, resize, reorder or add the rest.
+ */
+export function overviewLayout(products: { id: string; name: string }[], productId?: string): LayoutInput {
+  const p = productId ? { productId } : {};
+  const sections = [{ title: "Money" }, { title: "Growth" }, { title: "Operations" }, ...(!productId && products.length ? [{ title: "Products" }] : []), { title: "Schedule and activity" }];
+  const widgets: LayoutInput["widgets"] = [
+    { section: "Money", type: "business-kpis", title: "Money", config: { kpis: ["revenue", "mrr", "arr", "profit"], days: 30, ...p }, position: { x: 0, y: 0, w: 12, h: 2 } },
+    { section: "Money", type: "metric-chart", title: "Money in and out", config: { metrics: ["revenue", "net_revenue", "expenses"], days: 30, ...p }, position: { x: 0, y: 2, w: 12, h: 5 } },
+    { section: "Growth", type: "business-kpis", title: "Growth", config: { kpis: ["customers_total", "customers_new", "churn_rate", "visitors"], days: 30, ...p }, position: { x: 0, y: 0, w: 12, h: 2 } },
+    { section: "Growth", type: "metric-chart", title: "Traffic", config: { metrics: ["visitors", "sessions"], days: 30, ...p }, position: { x: 0, y: 2, w: 6, h: 5 } },
+    { section: "Growth", type: "metric-chart", title: "New customers", config: { metrics: ["customers_new"], days: 30, ...p }, position: { x: 6, y: 2, w: 6, h: 5 } },
+    { section: "Operations", type: "business-kpis", title: "Operations", config: { kpis: ["support_tickets_open", "support_tickets_new", "deployments", "pull_requests_merged"], days: 30, ...p }, position: { x: 0, y: 0, w: 12, h: 2 } },
+    { section: "Operations", type: "uptime", config: { days: 30, ...p }, position: { x: 0, y: 2, w: 6, h: 6 } },
+    { section: "Operations", type: "issues", config: { days: 7, ...p }, position: { x: 6, y: 2, w: 6, h: 6 } },
+  ];
+  if (!productId) {
+    products.slice(0, 12).forEach((prod, i) => widgets.push({ section: "Products", type: "product-summary", config: { productId: prod.id }, position: { x: (i % 3) * 4, y: Math.floor(i / 3) * 3, w: 4, h: 3 } }));
+  }
+  widgets.push(
+    { section: "Schedule and activity", type: "calendar-agenda", config: { days: 7, ...p }, position: { x: 0, y: 0, w: 6, h: 6 } },
+    { section: "Schedule and activity", type: "activity-feed", config: { limit: 10, ...p }, position: { x: 6, y: 0, w: 6, h: 6 } },
+    { section: "Schedule and activity", type: "integration-health", title: "Sources", config: {}, position: { x: 0, y: 6, w: 12, h: 4 } },
+  );
+  return { schemaVersion: 1, sections, widgets };
+}
+
+/**
+ * The dashboard an organization's page (or one product's) shows, created from
+ * overviewLayout the first time anyone who can see the organization opens it.
+ * After that it is an ordinary dashboard: people with dashboard:write change
+ * it in the editor, and AI clients propose changes to it.
+ */
+export async function ensureOverviewDashboard(db: Database, ctx: AuthContext, input: { organizationId: string; productId?: string }): Promise<string> {
+  const { organizationId, productId } = input;
+  if (!ctx.can("dashboard:read", organizationId)) throw notFound("Organization");
+  const products = await listProducts(db, ctx, organizationId);
+  const product = productId ? products.find((p) => p.id === productId) : undefined;
+  if (productId && !product) throw notFound("Product");
+  const key = productId ?? organizationId;
+  const find = async () =>
+    (await db.select({ id: schema.dashboard.id }).from(schema.dashboard).where(and(eq(schema.dashboard.overviewOf, key), eq(schema.dashboard.organizationId, organizationId))))[0]?.id;
+  const existing = await find();
+  if (existing) return existing;
+
+  const { layout } = normalizeLayout(overviewLayout(products, productId));
+  const title = product ? `${product.name} overview` : "Overview";
+  const id = newId("dashboard");
+  const created = await db.transaction(async (tx) => {
+    const workspaceId = await ensureDefaultWorkspace(tx, organizationId);
+    const rows = await tx
+      .insert(schema.dashboard)
+      .values({ id, organizationId, workspaceId, title, layout: layout ?? EMPTY_LAYOUT, revision: 1, overviewOf: key, createdByUserId: ctx.principal.userId })
+      .onConflictDoNothing({ target: schema.dashboard.overviewOf })
+      .returning({ id: schema.dashboard.id });
+    if (!rows.length) return false;
+    await tx.insert(schema.dashboardVersion).values({
+      id: newId("dashboardVersion"),
+      dashboardId: id,
+      revision: 1,
+      layout: layout ?? EMPTY_LAYOUT,
+      title,
+      createdByUserId: ctx.principal.userId,
+      createdVia: ctx.principal.via,
+    });
+    await recordAudit(tx, {
+      actorUserId: ctx.principal.userId,
+      via: ctx.principal.via,
+      organizationId,
+      action: "dashboard.created",
+      targetType: "dashboard",
+      targetId: id,
+      result: "success",
+      details: { template: "overview", ...(productId ? { productId } : {}) },
+    });
+    return true;
+  });
+  if (created) return id;
+  const raced = await find();
+  if (!raced) throw notFound("Dashboard");
+  return raced;
 }

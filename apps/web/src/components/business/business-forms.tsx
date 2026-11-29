@@ -48,8 +48,8 @@ export function EditBusinessButton({ organizationId, name, profile }: { organiza
   const { pending, run } = useRun();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <button type="button" className="pill" onClick={() => setOpen(true)}><PencilIcon aria-hidden="true" />Business settings</button>
-      <Frame title={`${name} as a business`} description="Used for financial numbers and the business overview. Names and members are managed in Settings.">
+      <button type="button" className="pill" onClick={() => setOpen(true)}><PencilIcon aria-hidden="true" />Organization settings</button>
+      <Frame title={`${name} settings`} description="Used for financial numbers and the organization overview. Names and members are managed in Settings.">
         <form
           className="flex flex-col gap-4"
           action={(fd) =>
@@ -86,8 +86,8 @@ export function EditBusinessButton({ organizationId, name, profile }: { organiza
           <label className="flex cursor-pointer items-start gap-3 rounded-[14px] p-3" style={{ background: "var(--card2)" }}>
             <input type="checkbox" name="listed" defaultChecked={profile.listed !== false} className="mt-1 size-4 accent-[var(--orange)]" />
             <span className="flex flex-col">
-              <span className="font-medium">Show among Businesses</span>
-              <span style={{ color: "var(--faint)", fontSize: 12.5 }}>Turn off for teams that aren’t a business.</span>
+              <span className="font-medium">Show among Organizations</span>
+              <span style={{ color: "var(--faint)", fontSize: 12.5 }}>Turn off to hide it from the Organizations page.</span>
             </span>
           </label>
           <Actions pending={pending} label="Save" busy="Saving…" />
@@ -176,7 +176,7 @@ export function EnterMetricButton({ organizationId, products, metrics, currency,
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="mv-product" label="Product (optional)">
               <select id="mv-product" name="product" className="inp" defaultValue={defaultProductId ?? ""}>
-                <option value="">The whole business</option>
+                <option value="">The whole organization</option>
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}

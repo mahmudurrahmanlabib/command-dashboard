@@ -225,7 +225,7 @@ export function CalendarView(props: Props) {
             ))}
           </div>
           <label className="field">
-            <span className="text-[12.5px]" style={{ color: "var(--faint)" }}>Business</span>
+            <span className="text-[12.5px]" style={{ color: "var(--faint)" }}>Organization</span>
             <select className="inp" style={{ height: 40 }} value={business} onChange={(e) => setBusiness(e.target.value)}>
               <option value="">All</option>
               {props.orgs.map((o) => (
@@ -593,8 +593,8 @@ function EventDialog({ event: e, tz, orgs, products, calendars, onClose }: { eve
             >
               <span className="lbl">About</span>
               <div className="grid gap-3 sm:grid-cols-3">
-                <select name="org" className="inp" style={{ height: 40 }} value={org} onChange={(ev) => setOrg(ev.target.value)} aria-label="Business">
-                  <option value="">No business</option>
+                <select name="org" className="inp" style={{ height: 40 }} value={org} onChange={(ev) => setOrg(ev.target.value)} aria-label="Organization">
+                  <option value="">No organization</option>
                   {orgs.map((o) => (
                     <option key={o.id} value={o.id}>{o.name}</option>
                   ))}
@@ -752,7 +752,7 @@ function CalendarSettingsDialog({ calendar, orgs, products, onClose }: { calenda
           <div className="grid gap-3 sm:grid-cols-2">
             <Field id="cs-org" label="Its meetings are about">
               <select id="cs-org" className="inp" value={org} onChange={(ev) => setOrg(ev.target.value)}>
-                <option value="">No business</option>
+                <option value="">No organization</option>
                 {orgs.map((o) => (
                   <option key={o.id} value={o.id}>{o.name}</option>
                 ))}

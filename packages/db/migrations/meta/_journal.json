@@ -57,6 +57,13 @@
       "when": 1795971531455,
       "tag": "0007_flippant_stature",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795994889630,
+      "tag": "0008_pink_salo",
+      "breakpoints": true
     }
   ]
 }

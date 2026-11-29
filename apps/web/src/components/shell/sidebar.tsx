@@ -10,7 +10,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   BotIcon,
-  BriefcaseBusinessIcon,
+  Building2Icon,
   CalendarDaysIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -77,7 +77,7 @@ function useNav(props: SidebarProps, counts: OrgCounts) {
         { href: "/", label: "Home", icon: HouseIcon, match: (p) => p === "/" },
         { href: "/calendar", label: "Calendar", icon: CalendarDaysIcon, match: (p) => p.startsWith("/calendar") },
         { href: "/dashboards", label: "Dashboards", icon: LayoutDashboardIcon, match: (p) => /^\/(dashboards|d|o)(\/|$)/.test(p), count: counts.dashboards },
-        { href: "/businesses", label: "Businesses", icon: BriefcaseBusinessIcon, match: (p) => p.startsWith("/businesses") },
+        { href: "/organizations", label: "Organizations", icon: Building2Icon, match: (p) => p.startsWith("/organizations") },
         { href: "/products", label: "Products", icon: PackageIcon, match: (p) => /^\/(products|p)(\/|$)/.test(p), count: counts.products },
         { href: "/resources", label: "Resources", icon: LayersIcon, match: (p) => /^\/(resources|r)(\/|$)/.test(p), count: counts.resources },
         { href: "/ai", label: "AI", icon: BotIcon, match: (p) => p === "/ai" || p.startsWith("/ai/") },
