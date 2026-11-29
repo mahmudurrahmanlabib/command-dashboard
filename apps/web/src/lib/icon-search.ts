@@ -67,6 +67,22 @@ export async function searchIcons(query: string, limit = 12): Promise<IconHit[]>
   return scored.slice(0, limit).map(({ e }) => ({ name: e.name, previewUrl: `${CDN}/${e.base}/${e.name}.${e.base}` }));
 }
 
+/**
+ * The first candidate that is exactly an icon's name (or, where `aliases` is
+ * set, one of its aliases), in order. Exact only: a near miss would put the
+ * wrong logo on something without being asked.
+ */
+export async function findExactIcon(candidates: { text: string; aliases: boolean }[]): Promise<string | null> {
+  const entries = await loadIndex();
+  for (const c of candidates) {
+    const q = squash(c.text);
+    if (q.length < 2) continue;
+    const hit = entries.find((e) => squash(e.name) === q) ?? (c.aliases ? entries.find((e) => e.aliases.some((a) => squash(a) === q)) : undefined);
+    if (hit) return hit.name;
+  }
+  return null;
+}
+
 /** Download one icon by its catalog name, for storing as a logo. */
 export async function downloadIcon(name: string): Promise<Buffer> {
   if (!NAME.test(name)) throw new Error("Unknown icon");
