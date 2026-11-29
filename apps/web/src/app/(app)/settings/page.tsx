@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { MonitorSmartphoneIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react";
-import { getPeopleAndAccess, listPeople } from "@command/core";
+import { getPeopleAndAccess, listOwnSessions, listPeople } from "@command/core";
 import { AddPersonButton, NewOrganizationButton } from "@/components/admin/manage";
 import { ConfigStatusChip, ConfigYaml } from "@/components/admin/config-yaml";
 import { EveryoneCard, MembersCard, PersonAvatar, RemovedCard } from "@/components/admin/people";
@@ -12,7 +11,6 @@ import { CopyField } from "@/components/copy-field";
 import { EntityLogo } from "@/components/logo";
 import type { SessionRow } from "@/components/sessions-list";
 import { TopBar } from "@/components/shell/top-bar";
-import { auth } from "@/lib/auth";
 import { configStatus } from "@/lib/config-status";
 import { env } from "@/lib/env";
 import { getShellData } from "@/lib/shell-data";
@@ -26,7 +24,7 @@ export default async function SettingsPage() {
     getPeopleAndAccess(db, ctx),
     listPeople(db, ctx),
     connectedClients(db, ctx.principal.userId),
-    auth.api.listSessions({ headers: await headers() }) as Promise<SessionRow[]>,
+    listOwnSessions(db, ctx) as Promise<SessionRow[]>,
   ]);
   const user = session.user as typeof session.user & { username?: string | null; twoFactorEnabled?: boolean | null; twoFactorRequired?: boolean | null };
   const twoFactorOn = Boolean(user.twoFactorEnabled);

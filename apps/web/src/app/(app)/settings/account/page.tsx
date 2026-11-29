@@ -1,22 +1,21 @@
 import Link from "next/link";
 import { ChangePasswordButton, EditProfileButton } from "@/components/admin/manage";
-import { headers } from "next/headers";
 import { ArrowLeftIcon, ShieldCheckIcon, UserRoundIcon } from "lucide-react";
 import { PersonAvatar, roleLabel } from "@/components/admin/people";
 import { Chip, Crumbs, PageBody, PageHeader, PageTitle, SectionHead, Stat } from "@/components/cmd/primitives";
 import { EntityLogo } from "@/components/logo";
 import { SessionsList, type SessionRow } from "@/components/sessions-list";
+import { listOwnSessions } from "@command/core";
 import { TopBar } from "@/components/shell/top-bar";
 import { TwoFactorSetup } from "@/components/two-factor-setup";
-import { auth } from "@/lib/auth";
 import { getShellData } from "@/lib/shell-data";
 
 export const metadata = { title: "Account" };
 
 export default async function AccountPage() {
-  const { session, ctx, orgs } = await getShellData();
+  const { session, ctx, db, orgs } = await getShellData();
   const user = session.user as typeof session.user & { username?: string | null; twoFactorEnabled?: boolean | null; twoFactorRequired?: boolean | null };
-  const sessions = ((await auth.api.listSessions({ headers: await headers() })) ?? []) as SessionRow[];
+  const sessions: SessionRow[] = await listOwnSessions(db, ctx);
   const email = user.email.endsWith("@users.command.invalid") ? null : user.email;
   const twoFactorOn = Boolean(user.twoFactorEnabled);
 
