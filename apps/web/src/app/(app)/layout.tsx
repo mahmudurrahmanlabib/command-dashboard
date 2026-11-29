@@ -17,6 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           name: o.name,
           logo: o.logo,
           role: o.role,
+          personal: o.personal,
           counts: summary.orgs[o.id] ?? { dashboards: 0, products: 0, resources: 0, rules: 0, connections: 0 },
         })),
         all: summary.all,

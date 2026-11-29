@@ -2,11 +2,13 @@
  * command.yaml: the instance's people, organizations, memberships and
  * provider accounts, declared in one file (ADR-0007).
  *
- * There is no sign-up, invitation or "create organization" flow. Whoever runs
- * the instance edits this file and restarts Command; `syncCommandConfig` makes
- * the database match it. The file is the source of truth for identity and
- * access. Everything else (products, resources, dashboards, rules) lives in the
- * database and is organized in the UI or by an AI through change sets.
+ * There is no sign-up or invitation flow. Whoever runs the instance edits this
+ * file and restarts Command; `syncCommandConfig` makes the database match it.
+ * Admins can also add and change people, organizations, memberships and
+ * connections in Command (ADR-0012). Whatever was changed there is marked, and
+ * the file stops overwriting it: the UI wins. Everything else (products,
+ * resources, dashboards, rules) lives in the database and is organized in the
+ * UI or by an AI through change sets.
  *
  * Secrets never need to sit in the file: any string can reference an
  * environment variable as ${NAME}.
@@ -72,6 +74,8 @@ const connectionSchema = z
 export const commandConfigSchema = z
   .object({
     version: z.literal(1),
+    /** Give every person their own "Personal" space, only theirs. On by default. */
+    personal_spaces: z.boolean().default(true),
     users: z.array(userSchema).min(1, "Declare at least one user"),
     organizations: z.array(organizationSchema).default([]),
     connections: z.array(connectionSchema).default([]),
@@ -163,6 +167,7 @@ export type ConfigSyncResult = {
 
 const REMOVED = "Removed from command.yaml";
 const DISABLED = "Disabled in command.yaml";
+const BLOCKED_IN_UI = "Blocked in Command";
 const PLACEHOLDER_EMAIL_DOMAIN = "users.command.invalid";
 
 /**
@@ -199,6 +204,9 @@ export async function syncCommandConfig(db: Database, config: CommandConfig, pas
       .from(schema.account)
       .where(eq(schema.account.providerId, "credential"));
     const credentialByUser = new Map(credentials.map((c) => [c.userId, c]));
+    // What was changed in Command. The file leaves those parts alone (ADR-0012).
+    const personSettings = new Map((await tx.select().from(schema.personSettings)).map((p) => [p.userId, p]));
+    const overridden: string[] = [];
 
     for (const u of config.users) {
       const email = (u.email ?? `${u.username}@${PLACEHOLDER_EMAIL_DOMAIN}`).toLowerCase();
@@ -229,17 +237,23 @@ export async function syncCommandConfig(db: Database, config: CommandConfig, pas
         result.users.created++;
       } else {
         userId = found.id;
-        const configBan = found.banReason === REMOVED || found.banReason === DISABLED;
+        // A block made in Command counts too once the person is handed back to the file.
+        const configBan = found.banReason === REMOVED || found.banReason === DISABLED || found.banReason === BLOCKED_IN_UI;
+        const ui = personSettings.get(userId);
+        if (ui?.profileInUi || ui?.accessInUi) overridden.push(u.username);
         const patch = {
-          name: u.name,
-          email,
           username: u.username,
           displayUsername: u.username,
-          role,
-          twoFactorRequired: u.two_factor === "required",
-          // Only lift bans that the config itself put in place.
-          banned: banned ? true : configBan ? false : found.banned,
-          banReason: banned ? DISABLED : configBan ? null : found.banReason,
+          ...(ui?.profileInUi ? {} : { name: u.name, email }),
+          ...(ui?.accessInUi
+            ? {}
+            : {
+                role,
+                twoFactorRequired: u.two_factor === "required",
+                // Only lift bans that the config itself put in place.
+                banned: banned ? true : configBan ? false : found.banned,
+                banReason: banned ? DISABLED : configBan ? null : found.banReason,
+              }),
         };
         const changed = (Object.keys(patch) as (keyof typeof patch)[]).some((k) => (found as Record<string, unknown>)[k] !== patch[k]);
         if (changed) {
@@ -249,10 +263,12 @@ export async function syncCommandConfig(db: Database, config: CommandConfig, pas
       }
       userIds.set(u.username, userId);
 
-      // Password: the file wins. A changed password signs the person out everywhere.
+      // Password: the file wins unless it was changed in Command. A changed password signs the person out everywhere.
       const current = credentialByUser.get(userId);
       let nextHash: string | null = null;
-      if (u.password_hash) {
+      if (personSettings.get(userId)?.profileInUi) {
+        // Set in Command; leave it.
+      } else if (u.password_hash) {
         if (current?.password !== u.password_hash) nextHash = u.password_hash;
       } else if (u.password) {
         const ok = current?.password ? await passwords.verify({ hash: current.password, password: u.password }) : false;
@@ -274,11 +290,15 @@ export async function syncCommandConfig(db: Database, config: CommandConfig, pas
           });
         }
       }
-      if (banned) await tx.delete(schema.session).where(eq(schema.session.userId, userId));
+      if (banned && !personSettings.get(userId)?.accessInUi) await tx.delete(schema.session).where(eq(schema.session.userId, userId));
+    }
+    if (overridden.length) {
+      result.warnings.push(`${overridden.join(", ")}: changed in Command, so those parts of command.yaml are ignored.`);
     }
 
-    // Everyone not in the file is blocked and signed out.
-    const keep = [...userIds.values()];
+    // Everyone not in the file is blocked and signed out, except people added in Command.
+    const addedInUi = existingUsers.filter((x) => personSettings.get(x.id)?.createdInUi && !userIds.has(x.username ?? ""));
+    const keep = [...userIds.values(), ...addedInUi.map((x) => x.id)];
     const removed = await tx
       .update(schema.user)
       .set({ banned: true, banReason: REMOVED, updatedAt: now })
@@ -293,6 +313,7 @@ export async function syncCommandConfig(db: Database, config: CommandConfig, pas
 
     /* Organizations and memberships -------------------------------------- */
     const existingOrgs = await tx.select().from(schema.organization);
+    const orgSettings = new Map((await tx.select().from(schema.organizationSettings)).map((x) => [x.organizationId, x]));
     const orgIds = new Map<string, string>();
     for (const o of config.organizations) {
       const found = existingOrgs.find((x) => x.slug === o.slug);
@@ -303,27 +324,72 @@ export async function syncCommandConfig(db: Database, config: CommandConfig, pas
         result.organizations.created++;
       } else {
         orgId = found.id;
-        if (found.name !== o.name) {
+        if (orgSettings.get(orgId)?.detailsInUi || orgSettings.get(orgId)?.membersInUi) {
+          result.warnings.push(`Organization "${o.slug}" was changed in Command, so those parts of command.yaml are ignored.`);
+        }
+        if (found.name !== o.name && !orgSettings.get(orgId)?.detailsInUi) {
           await tx.update(schema.organization).set({ name: o.name }).where(eq(schema.organization.id, orgId));
           result.organizations.updated++;
         }
       }
       orgIds.set(o.slug, orgId);
       await ensureDefaultWorkspace(tx, orgId);
-      await tx
-        .insert(schema.organizationSettings)
-        .values({ organizationId: orgId, aiAccess: o.ai_access, updatedAt: now })
-        .onConflictDoUpdate({ target: schema.organizationSettings.organizationId, set: { aiAccess: o.ai_access, updatedAt: now } });
+      const settings = orgSettings.get(orgId);
+      if (!settings) {
+        await tx.insert(schema.organizationSettings).values({ organizationId: orgId, aiAccess: o.ai_access, updatedAt: now });
+      } else if (!settings.detailsInUi && settings.aiAccess !== o.ai_access) {
+        await tx.update(schema.organizationSettings).set({ aiAccess: o.ai_access, updatedAt: now }).where(eq(schema.organizationSettings.organizationId, orgId));
+      }
 
-      await syncMembers(tx, orgId, o.members, userIds, result, now);
+      if (!settings?.membersInUi) await syncMembers(tx, orgId, o.members, userIds, result, now);
     }
-    const detached = existingOrgs.filter((x) => !orgIds.has(x.slug ?? ""));
+
+    /* Personal spaces --------------------------------------------------- */
+    // Each person gets an organization of their own, named "Personal", with them as its only member.
+    // Command makes it; nobody can join it. Its slug ("personal.<username>") can't clash with a file
+    // slug, which has no dots.
+    const personal = await tx
+      .select({ organizationId: schema.organizationSettings.organizationId, userId: schema.organizationSettings.personalForUserId })
+      .from(schema.organizationSettings)
+      .where(isNotNull(schema.organizationSettings.personalForUserId));
+    const personalOrgIds = new Set(personal.map((p) => p.organizationId));
+    if (config.personal_spaces) {
+      const people = [
+        ...config.users.map((u) => ({ username: u.username, userId: userIds.get(u.username)! })),
+        ...addedInUi.flatMap((x) => (x.username ? [{ username: x.username, userId: x.id }] : [])),
+      ];
+      for (const u of people) {
+        const userId = u.userId;
+        const slug = `personal.${u.username}`;
+        let orgId = personal.find((p) => p.userId === userId)?.organizationId;
+        if (!orgId) {
+          orgId = newId("organization");
+          await tx.insert(schema.organization).values({ id: orgId, name: "Personal", slug, createdAt: now });
+          await tx.insert(schema.organizationSettings).values({ organizationId: orgId, personalForUserId: userId, updatedAt: now });
+          personalOrgIds.add(orgId);
+          result.organizations.created++;
+        } else if (existingOrgs.find((x) => x.id === orgId)?.slug !== slug) {
+          // The username changed; the space follows the person.
+          await tx.update(schema.organization).set({ slug }).where(eq(schema.organization.id, orgId));
+        }
+        await ensureDefaultWorkspace(tx, orgId);
+        await syncMembers(tx, orgId, { [u.username]: "owner" }, new Map([[u.username, userId]]), result, now);
+      }
+    }
+
+    const detached = existingOrgs.filter(
+      (x) => !orgIds.has(x.slug ?? "") && !(config.personal_spaces && personalOrgIds.has(x.id)) && !orgSettings.get(x.id)?.createdInUi,
+    );
     for (const org of detached) {
       const gone = await tx.delete(schema.member).where(eq(schema.member.organizationId, org.id)).returning({ id: schema.member.id });
       if (gone.length) {
         result.organizations.detached++;
         result.memberships.removed += gone.length;
-        result.warnings.push(`Organization "${org.slug}" isn't in command.yaml anymore. Its data is kept, but nobody can open it.`);
+        result.warnings.push(
+          personalOrgIds.has(org.id)
+            ? `Personal spaces are off in command.yaml. ${gone.length === 1 ? "A personal space is" : "Personal spaces are"} kept, but nobody can open them.`
+            : `Organization "${org.slug}" isn't in command.yaml anymore. Its data is kept, but nobody can open it.`,
+        );
       }
     }
 
@@ -333,7 +399,11 @@ export async function syncCommandConfig(db: Database, config: CommandConfig, pas
       // Adopt a connection made before command.yaml existed (same provider and name) instead of duplicating it.
       const found =
         existingConnections.find((x) => x.configKey === c.id) ??
-        existingConnections.find((x) => x.configKey === null && x.provider === c.provider && x.name === c.name);
+        existingConnections.find((x) => x.configKey === null && !x.managedInUi && x.provider === c.provider && x.name === c.name);
+      if (found?.managedInUi) {
+        result.warnings.push(`Connection "${c.id}" was changed in Command, so its command.yaml entry is ignored.`);
+        continue;
+      }
       if (found && found.provider !== c.provider) {
         throw new ConfigError(`Connection "${c.id}" changed provider from ${found.provider} to ${c.provider}. Give it a new id instead.`);
       }
@@ -368,6 +438,7 @@ export async function syncCommandConfig(db: Database, config: CommandConfig, pas
         and(
           isNotNull(schema.connection.configKey),
           eq(schema.connection.enabled, true),
+          eq(schema.connection.managedInUi, false),
           declared.length ? notInArray(schema.connection.configKey, declared) : undefined,
         ),
       )

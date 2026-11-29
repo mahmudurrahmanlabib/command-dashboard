@@ -32,6 +32,23 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     Object.values(context).map((c) => [c.id, c.organizationId ? orgNames[c.organizationId] ?? "Another organization" : "Unassigned"]),
   );
   const nextRenewal = expiry.items.find((d) => d.daysLeft >= 0);
+  const personal = orgs.find((o) => o.personal);
+  const teams = orgs.filter((o) => !o.personal);
+  const card = (o: (typeof orgs)[number]) => {
+    const counts = summary.orgs[o.id];
+    const first = dashboards.find((d) => d.organizationId === o.id);
+    return (
+      <OrgCard
+        key={o.id}
+        org={{ id: o.id, name: o.name, logo: o.logo, personal: o.personal }}
+        href={first ? `/d/${first.id}` : `/o/${o.id}`}
+        resources={counts?.resources ?? 0}
+        products={counts?.products ?? 0}
+        health={rollup[o.id]}
+        pending={pending[o.id]}
+      />
+    );
+  };
 
   return (
     <>
@@ -49,7 +66,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         }
       >
         <PageTitle>Overview</PageTitle>
-        <Chip size="lg">{plural(orgs.length, "organization")}</Chip>
+        <Chip size="lg">{plural(teams.length, "organization")}</Chip>
       </PageHeader>
 
       <PageBody>
@@ -77,12 +94,22 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
         </section>
 
+        {personal && (
+          <section aria-labelledby="personal-h" className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <SectionHead id="personal-h">Personal</SectionHead>
+              <span className="text-[13px]" style={{ color: "var(--muted)" }}>Your own space. Only you can see it</span>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{card(personal)}</div>
+          </section>
+        )}
+
         <section aria-labelledby="orgs-h" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <SectionHead id="orgs-h" count={orgs.length}>Organizations</SectionHead>
+            <SectionHead id="orgs-h" count={teams.length}>Organizations</SectionHead>
             <span className="text-[13px]" style={{ color: "var(--muted)" }}>From command.yaml</span>
           </div>
-          {orgs.length === 0 ? (
+          {teams.length === 0 ? (
             <div className="card p-10 text-center">
               <p className="disp m-0 text-xl" style={{ fontWeight: 500 }}>No organizations yet</p>
               <p className="m-0 mt-1" style={{ color: "var(--muted)" }}>
@@ -90,23 +117,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               </p>
             </div>
           ) : (
-            <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
-              {orgs.map((o) => {
-                const counts = summary.orgs[o.id];
-                const first = dashboards.find((d) => d.organizationId === o.id);
-                return (
-                  <OrgCard
-                    key={o.id}
-                    org={{ id: o.id, name: o.name, logo: o.logo }}
-                    href={first ? `/d/${first.id}` : `/o/${o.id}`}
-                    resources={counts?.resources ?? 0}
-                    products={counts?.products ?? 0}
-                    health={rollup[o.id]}
-                    pending={pending[o.id]}
-                  />
-                );
-              })}
-            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{teams.map(card)}</div>
           )}
         </section>
       </PageBody>

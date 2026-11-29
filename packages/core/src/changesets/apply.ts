@@ -11,6 +11,7 @@ import { AuthContext, type Principal } from "../authz";
 import { recordAudit } from "../audit";
 import { CommandError, notFound } from "../errors";
 import { normalizeLayout } from "../layout";
+import { moveResourceIcon } from "../logos";
 import { runRules } from "../rules";
 import { slugify } from "../util";
 import { ensureDefaultWorkspace } from "../orgs";
@@ -272,7 +273,9 @@ async function executeOperations(tx: Tx, proposer: Principal, changeSetId: strin
             assignedAt: now,
             updatedAt: now,
           })
-          .where(eq(schema.resource.id, op.resourceId));
+          .where(eq(schema.resource.id, op.resourceId))
+          .returning({ icon: schema.resource.icon })
+          .then(([moved]) => moveResourceIcon(tx, moved?.icon, op.organizationId));
         await audit(op.organizationId, "resource.assigned", "resource", op.resourceId, { productId: op.productId, reason: op.reason });
         break;
       }

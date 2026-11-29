@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { MonitorSmartphoneIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react";
-import { getPeopleAndAccess } from "@command/core";
+import { getPeopleAndAccess, listPeople } from "@command/core";
+import { AddPersonButton, NewOrganizationButton } from "@/components/admin/manage";
 import { ConfigStatusChip, ConfigYaml } from "@/components/admin/config-yaml";
-import { MembersCard, PersonAvatar, RemovedCard } from "@/components/admin/people";
+import { EveryoneCard, MembersCard, PersonAvatar, RemovedCard } from "@/components/admin/people";
 import { AI_ACCESS_LABEL, describeDevice } from "@/components/admin/labels";
 import { Chip, Crumbs, NotchArrow, PageBody, PageHeader, PageTitle, SectionHead, Stat } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
@@ -21,8 +22,9 @@ export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const { ctx, db, session, orgs } = await getShellData();
-  const [people, clients, sessions] = await Promise.all([
+  const [people, everyone_, clients, sessions] = await Promise.all([
     getPeopleAndAccess(db, ctx),
+    listPeople(db, ctx),
     connectedClients(db, ctx.principal.userId),
     auth.api.listSessions({ headers: await headers() }) as Promise<SessionRow[]>,
   ]);
@@ -38,6 +40,9 @@ export default async function SettingsPage() {
   // Apply status only for people core lets see the config; details only for instance admins.
   const status = people.configAccess === "none" ? undefined : configStatus();
   const full = people.configAccess === "full";
+  const admin = ctx.principal.isInstanceAdmin;
+  const teams = people.organizations.filter((o) => !o.personal);
+  const addable = everyone_.filter((p) => !p.blocked).map((p) => ({ userId: p.userId, name: p.name, username: p.username }));
 
   return (
     <>
@@ -144,7 +149,13 @@ export default async function SettingsPage() {
         <section aria-labelledby="people-h" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <SectionHead id="people-h" count={active.length}>People and access</SectionHead>
-            <span style={{ color: "var(--muted)", fontSize: 13 }}>From command.yaml. Read-only here.</span>
+            <span style={{ color: "var(--muted)", fontSize: 13 }}>Manage here or in command.yaml. Changes made here stick.</span>
+            {admin && (
+              <span className="flex flex-wrap gap-2 sm:ml-auto">
+                <AddPersonButton />
+                <NewOrganizationButton />
+              </span>
+            )}
           </div>
           <div className="flex flex-wrap items-start gap-4">
             {people.config && (
@@ -183,13 +194,20 @@ export default async function SettingsPage() {
             )}
             <div className={people.config ? "flex min-w-0 flex-[2_1_360px] flex-col gap-4" : "flex min-w-0 flex-1 flex-col gap-4"}>
               <div className={people.config ? "flex flex-col gap-4" : "grid gap-4"} style={people.config ? undefined : { gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 380px), 1fr))" }}>
-                {people.organizations.map((o) => (
-                  <MembersCard key={o.organizationId} org={o} />
+                {admin && <EveryoneCard people={everyone_} />}
+                {teams.map((o) => (
+                  <MembersCard
+                    key={o.organizationId}
+                    org={o}
+                    addable={ctx.can("member:manage", o.organizationId) ? addable : undefined}
+                    canRename={ctx.can("org:update", o.organizationId)}
+                    canReturn={admin}
+                  />
                 ))}
                 <RemovedCard people={people.removed} />
               </div>
               <p className="m-0 px-1" style={{ color: "var(--muted)", fontSize: 13 }}>
-                To add someone or change a role, edit their entry in <span className="mono" style={{ color: "var(--text)" }}>command.yaml</span>, then restart Command. Removing a person blocks and signs them out right away. Their history stays.
+                Whatever you change here sticks: <span className="mono" style={{ color: "var(--text)" }}>command.yaml</span> stops managing that part, and its apply lists what it skipped. Use “Let command.yaml manage” to hand it back. Blocking someone signs them out right away. Their history stays.
               </p>
             </div>
           </div>

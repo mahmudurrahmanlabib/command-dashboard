@@ -10,8 +10,9 @@ const db = getDb();
 
 /**
  * People, passwords, organizations and memberships come from command.yaml
- * (ADR-0007). These endpoints would let someone change them behind the file's
- * back, so they're closed. Sign-in is by username only.
+ * (ADR-0007) or are changed through Command's own server actions, which go
+ * through core and mark what changed (ADR-0012). Better Auth's endpoints for
+ * the same things would skip both, so they're closed. Sign-in is by username only.
  */
 const MANAGED_IN_CONFIG = [
   /^\/sign-up\//,

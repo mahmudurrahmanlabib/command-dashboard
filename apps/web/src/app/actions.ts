@@ -12,15 +12,21 @@ import {
   createDashboard,
   createProduct,
   createResource,
+  deleteResource,
   rejectChangeSet,
   runRules,
   saveDashboardLayout,
   setAiAccess,
   setLogo,
+  updateResource,
+  type AuthContext,
   type LogoTarget,
+  type ResourceDetails,
+  type UpdateResourceInput,
   type DashboardTemplate,
   type LayoutInput,
 } from "@command/core";
+import type { Database } from "@command/db";
 import { downloadIcon, iconSearchEnabled, searchIcons, type IconHit } from "@/lib/icon-search";
 import { requireContext } from "@/lib/session";
 
@@ -54,12 +60,64 @@ export async function createResourceAction(input: {
   displayName: string;
   url?: string;
   description?: string;
+  hostingProvider?: string;
+  hostingRegion?: string;
+  expiresAt?: string;
+  details?: ResourceDetails;
 }) {
   return attempt(async () => {
     const { ctx, db } = await requireContext();
     const id = await createResource(db, ctx, input as Parameters<typeof createResource>[2]);
-    revalidatePath(`/o/${input.organizationId}`);
+    await pickIconAutomatically(db, ctx, id, input);
+    revalidatePath("/", "layout");
     return { id };
+  });
+}
+
+const iconName = (text: string) =>
+  text
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/**
+ * Give a new resource an icon without being asked: a server gets its operating
+ * system's, anything else an icon whose name is exactly the first word of its
+ * name ("Grafana"). No match, or icon search switched off, and it simply
+ * shows its product's icon. Never fails the creation.
+ */
+async function pickIconAutomatically(db: Database, ctx: AuthContext, id: string, input: { type: string; displayName: string; details?: ResourceDetails }) {
+  if (!iconSearchEnabled()) return;
+  const os = input.details?.os ? iconName(input.details.os) : "";
+  const candidates = input.type === "server" ? [os, os.split("-")[0]] : [iconName(input.displayName), iconName(input.displayName.split(/\s+/)[0] ?? "")];
+  try {
+    for (const name of [...new Set(candidates)].filter((c): c is string => !!c && c.length >= 3)) {
+      const hit = (await searchIcons(name, 12)).find((h) => h.name === name || h.name === `${name}-linux`);
+      if (!hit) continue;
+      await setLogo(db, ctx, { kind: "resource", id }, { bytes: await downloadIcon(hit.name), source: `dashboard-icons:${hit.name}` });
+      return;
+    }
+  } catch {
+    // The catalog is unreachable or the icon didn't validate. The product's icon is the fallback.
+  }
+}
+
+export async function updateResourceAction(id: string, input: UpdateResourceInput) {
+  return attempt(async () => {
+    const { ctx, db } = await requireContext();
+    const result = await updateResource(db, ctx, id, input);
+    revalidatePath("/", "layout");
+    return result;
+  });
+}
+
+export async function deleteResourceAction(id: string) {
+  return attempt(async () => {
+    const { ctx, db } = await requireContext();
+    const result = await deleteResource(db, ctx, id);
+    revalidatePath("/", "layout");
+    return result;
   });
 }
 
@@ -119,7 +177,7 @@ export async function runRulesAction() {
 /* Logos ------------------------------------------------------------------- */
 
 function parseTarget(target: LogoTarget): LogoTarget {
-  if ((target.kind !== "organization" && target.kind !== "product") || typeof target.id !== "string") throw new CommandError("invalid", "Unknown logo target");
+  if ((target.kind !== "organization" && target.kind !== "product" && target.kind !== "resource") || typeof target.id !== "string") throw new CommandError("invalid", "Unknown logo target");
   return { kind: target.kind, id: target.id };
 }
 

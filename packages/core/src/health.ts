@@ -231,7 +231,7 @@ export async function getIssues(db: Tx, ctx: AuthContext, scope: HealthScope, op
 
 /* Hosting ----------------------------------------------------------------- */
 
-const INSTANCE_TYPES = ["application", "server", "container", "service"] as const;
+const INSTANCE_TYPES = ["application", "website", "server", "container", "service"] as const;
 
 export type Hosting = {
   total: number;

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRightIcon, TriangleAlertIcon } from "lucide-react";
-import { listConnectionDetails } from "@command/core";
+import { getConnectionForEdit, listConnectionDetails } from "@command/core";
+import { AddConnectionButton, ConnectionMenu, type ConnectionEdit, type ConnectionOwner } from "@/components/admin/manage";
 import { Chip, Crumbs, PageBody, PageHeader, PageTitle, SectionHead, Stat, ago, hhmm } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { EntityLogo } from "@/components/logo";
@@ -41,6 +42,15 @@ export default async function ConnectionsPage() {
   const failing = shown.filter((c) => c.enabled && c.lastError).length;
   const stale = shown.filter((c) => c.enabled && !c.lastError && isStale(c.lastSyncAt)).length;
   const orgById = new Map<string, Org>(orgs.map((o) => [o.id, o]));
+  // Where the viewer may put a connection: organizations they manage connections in, and Shared for instance admins.
+  const owners: ConnectionOwner[] = [
+    ...orgs.filter((o) => ctx.can("connection:manage", o.id)).map((o) => ({ id: o.id, name: o.personal ? "Personal (only you)" : o.name })),
+    ...(ctx.principal.isInstanceAdmin ? [{ id: null, name: "Shared (any organization)" }] : []),
+  ];
+  if (org) owners.sort((a, b) => Number(b.id === org.id) - Number(a.id === org.id));
+  const edits = new Map<string, ConnectionEdit>(
+    await Promise.all(shown.filter((c) => c.manageable).map(async (c) => [c.id, (await getConnectionForEdit(db, ctx, c.id)) as ConnectionEdit] as const)),
+  );
 
   return (
     <>
@@ -76,18 +86,19 @@ export default async function ConnectionsPage() {
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <SectionHead id="conn-h" count={owned.length}>{org ? `${org.name}’s connections` : "Connections"}</SectionHead>
                 <span className="sm:ml-auto" style={{ color: "var(--muted)", fontSize: 13 }}>Connectors report facts. Rules and you decide where things go.</span>
+                <AddConnectionButton owners={owners} />
               </div>
               {owned.length ? (
                 <div className="g12">
                   {owned.map((c) => (
-                    <ConnectionCard key={c.id} c={c} owner={c.ownerOrganizationId ? orgById.get(c.ownerOrganizationId) ?? null : null} />
+                    <ConnectionCard key={c.id} c={c} owner={c.ownerOrganizationId ? orgById.get(c.ownerOrganizationId) ?? null : null} edit={edits.get(c.id)} owners={owners} />
                   ))}
                 </div>
               ) : (
                 <div className="nc dashed flex flex-col gap-2 p-6">
                   <h3 className="disp m-0" style={{ fontSize: 22, fontWeight: 500 }}>{org ? `${org.name} has no connections of its own` : "No connections to show"}</h3>
                   <p className="m-0 max-w-[620px]" style={{ color: "var(--muted)" }}>
-                    Connections are declared in <span className="mono" style={{ color: "var(--text)" }}>command.yaml</span> by whoever runs Command. Owners and admins see their organization’s connections, and instance admins see the shared ones.
+                    Add one here, or declare it in <span className="mono" style={{ color: "var(--text)" }}>command.yaml</span>. Owners and admins see their organization’s connections, and instance admins see the shared ones.
                     {org && shared.length > 0 && " Shared connections below can still feed this organization."}
                   </p>
                 </div>
@@ -102,7 +113,7 @@ export default async function ConnectionsPage() {
                 </div>
                 <div className="g12">
                   {shared.map((c) => (
-                    <ConnectionCard key={c.id} c={c} owner={null} />
+                    <ConnectionCard key={c.id} c={c} owner={null} edit={edits.get(c.id)} owners={owners} />
                   ))}
                 </div>
               </section>
@@ -112,11 +123,11 @@ export default async function ConnectionsPage() {
           <aside aria-label="About connections" className="flex min-w-0 flex-[1_1_300px] flex-col gap-[18px]">
             <section className="card flex flex-col gap-3.5 p-5" aria-labelledby="yaml-h">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 id="yaml-h" className="disp m-0" style={{ fontSize: 21, fontWeight: 500 }}>Declared in command.yaml</h2>
+                <h2 id="yaml-h" className="disp m-0" style={{ fontSize: 21, fontWeight: 500 }}>Here or in command.yaml</h2>
               </div>
-              <Chip className="self-start">Edit, then restart Command</Chip>
+              <Chip className="self-start">Changes made here stick</Chip>
               <p className="m-0" style={{ color: "var(--muted)" }}>
-                Connections, their owner and their credentials live in the file. Credentials are encrypted at rest and never shown, here or to your AI.
+                Add and edit connections here, or declare them in the file. Once you change one here, the file stops managing it. Credentials are encrypted at rest and never shown, here or to your AI.
               </p>
               <pre className="yaml mono m-0 overflow-x-auto" style={{ padding: "14px 16px", borderRadius: 14, background: "var(--page)", border: "1px solid var(--line)", lineHeight: 1.7, fontSize: 12 }}>
                 <span className="k">connections</span>:{"\n"}
@@ -147,13 +158,13 @@ export default async function ConnectionsPage() {
   );
 }
 
-function ConnectionCard({ c, owner }: { c: Connection; owner: Org | null }) {
+function ConnectionCard({ c, owner, edit, owners }: { c: Connection; owner: Org | null; edit?: ConnectionEdit; owners: ConnectionOwner[] }) {
   const d = c.details;
   const account = d.accountName ?? d.accountId ?? d.accountIds?.join(", ");
   const target = d.host ?? d.endpoint;
   const stale = isStale(c.lastSyncAt);
   const status = !c.enabled
-    ? { dot: "", chip: <Chip>Off</Chip>, text: "Turned off in command.yaml" }
+    ? { dot: "", chip: <Chip>Off</Chip>, text: c.managedInUi ? "Turned off" : "Turned off in command.yaml" }
     : c.lastError
       ? { dot: "bad", chip: <Chip tone="bad">Sync failing</Chip>, text: c.lastSyncAt ? `Last good sync ${syncedAt(c.lastSyncAt)}` : "Never synced" }
       : !c.lastSyncAt
@@ -175,6 +186,7 @@ function ConnectionCard({ c, owner }: { c: Connection; owner: Org | null }) {
           </span>
         </div>
         {status.chip}
+        {edit && <ConnectionMenu connection={edit} owners={owners} />}
       </div>
 
       <dl className="dl" style={{ gridTemplateColumns: "minmax(96px, 120px) minmax(0, 1fr)" }}>
@@ -204,8 +216,16 @@ function ConnectionCard({ c, owner }: { c: Connection; owner: Org | null }) {
             <dd className="mono">{target}</dd>
           </>
         )}
-        <dt>In command.yaml</dt>
-        <dd className="mono" style={{ color: c.configKey ? undefined : "var(--faint)" }}>{c.configKey ?? "not declared"}</dd>
+        <dt>Managed</dt>
+        <dd>
+          {c.managedInUi ? (
+            <span>In Command{c.configKey && <span style={{ color: "var(--faint)" }}> · <span className="mono">{c.configKey}</span> in command.yaml is ignored</span>}</span>
+          ) : c.configKey ? (
+            <span>command.yaml · <span className="mono">{c.configKey}</span></span>
+          ) : (
+            <span style={{ color: "var(--faint)" }}>Not declared</span>
+          )}
+        </dd>
       </dl>
 
       <div className="stats">

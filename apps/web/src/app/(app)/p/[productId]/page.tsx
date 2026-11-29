@@ -6,6 +6,7 @@ import {
   getDomainExpiry,
   getHosting,
   getIssues,
+  getMonthlyCost,
   getProduct,
   getProductOverview,
   getUptime,
@@ -21,7 +22,7 @@ import { ResourceTable } from "@/components/catalog/resource-table";
 import { EntityLogo } from "@/components/logo";
 import { LogoButton } from "@/components/logo-editor";
 import { TYPE_LABEL, hostOf, safeHref } from "@/components/resource-bits";
-import { Breakable, TYPE_ORDER, TYPE_PLURAL, conditionText, factLabel, providerName } from "@/components/catalog/resource-facts";
+import { Breakable, TYPE_ORDER, TYPE_PLURAL, conditionText, factLabel, money, providerName } from "@/components/catalog/resource-facts";
 import { OrgScope } from "@/components/shell/org-scope";
 import { TopBar } from "@/components/shell/top-bar";
 import { iconSearchEnabled } from "@/lib/icon-search";
@@ -59,16 +60,17 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
     throw e;
   });
   const scope = { productId };
-  const [uptime, issues, expiry, hosting] = await Promise.all([
+  const [uptime, issues, expiry, hosting, cost] = await Promise.all([
     getUptime(db, ctx, scope, { days: 30 }),
     getIssues(db, ctx, scope, { days: 7 }),
     getDomainExpiry(db, ctx, scope),
     getHosting(db, ctx, scope),
+    getMonthlyCost(db, ctx, scope),
   ]);
 
   const { product, organization: org, resources, rules, applied } = data;
   const open = openable(resources);
-  const primary = open.find((r) => r.type === "application" || r.type === "url");
+  const primary = open.find((r) => r.type === "application" || r.type === "website" || r.type === "url");
   const missing = resources.filter((r) => r.status === "missing").length;
 
   return (
@@ -84,6 +86,13 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
             <Stat value={resources.length} badge={data.joinedToday ? `+${data.joinedToday} today` : "±0"} tone={data.joinedToday ? "ok" : "default"} label={resources.length === 1 ? "Resource" : "Resources"} />
             <Stat value={rules.length} badge={rules.length ? "every sync" : "none yet"} tone={rules.length ? "rule" : "default"} label={rules.length === 1 ? "Rule" : "Rules"} />
             <Stat value={missing} badge={missing ? "check" : "all active"} tone={missing ? "bad" : "ok"} label="Missing" />
+            {cost.totals[0] && (
+              <Stat
+                value={money(cost.totals[0].amount, cost.totals[0].currency)}
+                badge={cost.totals.length > 1 ? `+${cost.totals.length - 1} other currenc${cost.totals.length === 2 ? "y" : "ies"}` : `${cost.resources} with a cost`}
+                label="Per month"
+              />
+            )}
           </>
         }
       >

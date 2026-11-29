@@ -36,7 +36,7 @@ export function EntityLogo({
   if (isMediaPath(logo)) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={logo} alt="" width={size} height={size} className={cn("shrink-0 bg-white object-contain p-[10%]", radius, className)} style={{ width: size, height: size }} />
+      <img src={logo} alt="" width={size} height={size} className={cn("shrink-0 object-contain", radius, className)} style={{ width: size, height: size, background: "var(--card2)" }} />
     );
   }
   return (

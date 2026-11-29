@@ -31,6 +31,8 @@ export function LoginForm({ isOAuth }: { isOAuth: boolean }) {
 
   return (
     <form
+      // POST, so a submit before the page's script has loaded can never put the password in the address bar.
+      method="post"
       className={AUTH_BOX}
       aria-labelledby="signin-h"
       onSubmit={(e) => {
@@ -91,6 +93,7 @@ function CodeStep({ onDone }: { onDone: () => void }) {
 
   return (
     <form
+      method="post"
       className={AUTH_BOX}
       aria-labelledby="code-h"
       onSubmit={(e) => {

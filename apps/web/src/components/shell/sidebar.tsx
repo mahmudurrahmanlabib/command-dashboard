@@ -29,6 +29,7 @@ import type { OrgCounts, PendingProposal } from "@command/core";
 import { Gauge } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { EntityLogo } from "@/components/logo";
+import { PersonalMark } from "@/components/shell/personal-mark";
 import { openSearch } from "@/components/shell/search-dialog";
 import { useOrgScope, writeOrgCookie } from "@/components/shell/org-scope";
 import {
@@ -43,7 +44,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SIDEBAR_COOKIE } from "@/lib/ui-prefs";
 import { cn } from "@/lib/utils";
 
-export type ShellOrg = { id: string; name: string; logo: string | null; role: string; counts: OrgCounts };
+export type ShellOrg = { id: string; name: string; logo: string | null; role: string; personal: boolean; counts: OrgCounts };
 
 export type SidebarProps = {
   orgs: ShellOrg[];
@@ -58,6 +59,12 @@ export type SidebarProps = {
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>; match: (p: string) => boolean; count?: number; hot?: boolean };
 
 const roleLabel = (r: string) => r.slice(0, 1).toUpperCase() + r.slice(1);
+
+/** A personal space shows a person, unless someone gave it a logo. */
+function OrgMark({ org, size }: { org: ShellOrg; size: number }) {
+  if (org.personal && !org.logo) return <PersonalMark size={size} />;
+  return <EntityLogo name={org.name} logo={org.logo} size={size} />;
+}
 
 function useNav(props: SidebarProps, counts: OrgCounts) {
   const groups: { label: string; items: NavItem[] }[] = [
@@ -109,13 +116,15 @@ function OrgSwitcher({ orgs, current, compact }: { orgs: ShellOrg[]; current: Sh
     writeOrgCookie(org?.id ?? null);
     router.push(org ? `/o/${org.id}` : "/");
   };
-  const label = `Switch organization. Current: ${current ? current.name : "all organizations"}`;
+  const mine = orgs.find((o) => o.personal) ?? null;
+  const teams = orgs.filter((o) => !o.personal);
+  const label = `Switch organization. Current: ${current ? (current.personal ? "your personal space" : current.name) : "everything"}`;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {compact ? (
           <button type="button" className="avbtn" aria-label={label} style={{ width: 44, height: 44 }}>
-            {current ? <EntityLogo name={current.name} logo={current.logo} size={44} /> : <AllOrgsMark size={44} />}
+            {current ? <OrgMark org={current} size={44} /> : <AllOrgsMark size={44} />}
           </button>
         ) : (
           <button
@@ -124,13 +133,15 @@ function OrgSwitcher({ orgs, current, compact }: { orgs: ShellOrg[]; current: Sh
             className="flex min-h-14 w-full items-center gap-2.5 rounded-[14px] border px-3 text-left"
             style={{ borderColor: "var(--line2)", background: "var(--card)" }}
           >
-            {current ? <EntityLogo name={current.name} logo={current.logo} size={34} /> : <AllOrgsMark size={34} />}
+            {current ? <OrgMark org={current} size={34} /> : <AllOrgsMark size={34} />}
             <span className="flex min-w-0 flex-col leading-tight">
-              <span className="truncate font-semibold">{current ? current.name : "All organizations"}</span>
+              <span className="truncate font-semibold">{current ? current.name : "Everything"}</span>
               <span className="truncate text-xs" style={{ color: "var(--faint)" }}>
                 {current
-                  ? `${roleLabel(current.role)} · ${orgs.findIndex((o) => o.id === current.id) + 1} of ${orgs.length} orgs`
-                  : `${orgs.length} organization${orgs.length === 1 ? "" : "s"}`}
+                  ? current.personal
+                    ? "Only you can see this"
+                    : `${roleLabel(current.role)} · ${teams.findIndex((o) => o.id === current.id) + 1} of ${teams.length} orgs`
+                  : `${teams.length} org${teams.length === 1 ? "" : "s"}${mine ? " + Personal" : ""}`}
               </span>
             </span>
             <ChevronsUpDownIcon className="i ml-auto" style={{ color: "var(--faint)" }} aria-hidden="true" />
@@ -138,19 +149,30 @@ function OrgSwitcher({ orgs, current, compact }: { orgs: ShellOrg[]; current: Sh
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side={compact ? "right" : "bottom"} className="w-64">
-        <DropdownMenuLabel>Organizations</DropdownMenuLabel>
         <DropdownMenuItem onSelect={() => go(null)}>
-          <AllOrgsMark size={22} /> All organizations
+          <AllOrgsMark size={22} /> Everything
         </DropdownMenuItem>
+        {mine && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Just you</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => go(mine)}>
+              <OrgMark org={mine} size={22} />
+              <span className="min-w-0 flex-1 truncate">{mine.name}</span>
+              <span className="text-xs" style={{ color: "var(--faint)" }}>Private</span>
+            </DropdownMenuItem>
+          </>
+        )}
         <DropdownMenuSeparator />
-        {orgs.map((o) => (
+        <DropdownMenuLabel>Organizations</DropdownMenuLabel>
+        {teams.map((o) => (
           <DropdownMenuItem key={o.id} onSelect={() => go(o)}>
-            <EntityLogo name={o.name} logo={o.logo} size={22} />
+            <OrgMark org={o} size={22} />
             <span className="min-w-0 flex-1 truncate">{o.name}</span>
             <span className="text-xs" style={{ color: "var(--faint)" }}>{roleLabel(o.role)}</span>
           </DropdownMenuItem>
         ))}
-        {orgs.length === 0 && <p className="px-2 py-1.5 text-sm" style={{ color: "var(--muted)" }}>You're not in any organization yet. Ask whoever runs Command to add you in command.yaml.</p>}
+        {teams.length === 0 && <p className="px-2 py-1.5 text-sm" style={{ color: "var(--muted)" }}>You're not in any organization yet. Ask whoever runs Command to add you in command.yaml.</p>}
       </DropdownMenuContent>
     </DropdownMenu>
   );

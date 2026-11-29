@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { newId, schema, type Tx } from "@command/db";
 import type { AuthContext } from "./authz";
 import { recordAudit } from "./audit";
@@ -14,12 +14,14 @@ export async function listOrganizations(db: Tx, ctx: AuthContext) {
       slug: schema.organization.slug,
       logo: schema.organization.logo,
       aiAccess: schema.organizationSettings.aiAccess,
+      personalForUserId: schema.organizationSettings.personalForUserId,
     })
     .from(schema.organization)
     .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.organizationId, schema.organization.id))
     .where(inArray(schema.organization.id, ids))
-    .orderBy(schema.organization.name);
-  return rows.map((r) => ({ ...r, aiAccess: r.aiAccess ?? "read_write", role: ctx.roleIn(r.id)! }));
+    // Your personal space first, then organizations by name.
+    .orderBy(asc(isNull(schema.organizationSettings.personalForUserId)), schema.organization.name);
+  return rows.map(({ personalForUserId, ...r }) => ({ ...r, aiAccess: r.aiAccess ?? "read_write", role: ctx.roleIn(r.id)!, personal: personalForUserId !== null }));
 }
 
 export async function ensureDefaultWorkspace(db: Tx, organizationId: string): Promise<string> {
@@ -55,8 +57,9 @@ export async function setAiAccess(db: Tx, ctx: AuthContext, organizationId: stri
   ctx.assert("member:manage", organizationId);
   await db
     .insert(schema.organizationSettings)
-    .values({ organizationId, aiAccess })
-    .onConflictDoUpdate({ target: schema.organizationSettings.organizationId, set: { aiAccess, updatedAt: new Date() } });
+    .values({ organizationId, aiAccess, detailsInUi: true })
+    // Changed in Command, so command.yaml stops overwriting it (ADR-0012).
+    .onConflictDoUpdate({ target: schema.organizationSettings.organizationId, set: { aiAccess, detailsInUi: true, updatedAt: new Date() } });
   await recordAudit(db, {
     actorUserId: ctx.principal.userId,
     via: ctx.principal.via,

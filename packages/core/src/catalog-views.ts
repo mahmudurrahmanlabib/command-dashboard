@@ -21,6 +21,8 @@ import { assistantName, clientNames } from "./overview";
 import { readFact, ruleMatchSchema, type RuleMatch } from "./rules";
 import { RESOURCE_TYPES, WIDGETS } from "./widgets";
 import type { ResourceRow } from "./catalog";
+import { canChangeResource } from "./resource-admin";
+import { providerMetadata, readResourceDetails } from "./resource-details";
 
 const r = schema.resource;
 const DAY = 86_400_000;
@@ -76,6 +78,8 @@ const columns = {
   assignedByRuleId: r.assignedByRuleId,
   updatedAt: r.updatedAt,
   createdByUserId: r.createdByUserId,
+  icon: r.icon,
+  productIcon: sql<string | null>`(select "product"."icon" from "product" where "product"."id" = "resource"."product_id")`,
 };
 
 type RawResource = Omit<CatalogResource, "placement">;
@@ -751,7 +755,7 @@ export async function getResourceOverview(db: Tx, ctx: AuthContext, resourceId: 
       if (actual !== undefined && (c.op === "equals" ? actual === c.value : c.value.includes(actual))) usage.set(c.fact, (usage.get(c.fact) ?? 0) + 1);
     }
   }
-  const facts: Fact[] = flattenFacts(res.metadata).map((f) => ({ ...f, rules: usage.get(f.key) ?? 0, instructionLike: looksLikeInstructions(f.value) }));
+  const facts: Fact[] = flattenFacts(providerMetadata(res.metadata)).map((f) => ({ ...f, rules: usage.get(f.key) ?? 0, instructionLike: looksLikeInstructions(f.value) }));
   if (res.externalId) facts.push({ key: "externalId", value: res.externalId, rules: 0, instructionLike: looksLikeInstructions(res.externalId) });
 
   // History: the audit trail about this resource, in organizations the viewer can read (or system events).
@@ -851,6 +855,9 @@ export async function getResourceOverview(db: Tx, ctx: AuthContext, resourceId: 
     product: product ?? null,
     connection,
     facts,
+    /** What a person wrote about it: address, sign-in, cost, tags. Never provider text. */
+    details: readResourceDetails(res.metadata),
+    canChange: canChangeResource(ctx, res),
     history,
     dashboards: await dashboardsShowing(db, ctx, res.organizationId, { resource: { id: res.id, type: res.type, productId: res.productId } }),
     move: await getMoveTargets(db, ctx, res),

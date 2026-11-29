@@ -1,4 +1,7 @@
+import { listProducts } from "@command/core";
 import { ago } from "@/components/cmd/primitives";
+import type { AddTarget } from "@/components/forms/org-forms";
+import { CustomizeMenu } from "@/components/shell/customize";
 import { AccountMenu, NotificationsButton, type Notice } from "@/components/shell/top-bar-actions";
 import { getShellData } from "@/lib/shell-data";
 
@@ -7,7 +10,18 @@ import { getShellData } from "@/lib/shell-data";
  * the date, or the Today strip), notifications and the account menu on the right.
  */
 export async function TopBar({ children }: { children?: React.ReactNode }) {
-  const { session, summary, issues } = await getShellData();
+  const { ctx, db, session, orgs, summary, issues } = await getShellData();
+  // Where "Add resource" can put things: organizations where you may organize, Personal first.
+  const organizable = orgs.filter((o) => ctx.can("resource:organize", o.id));
+  const products = organizable.length ? await listProducts(db, ctx) : [];
+  const addTargets: AddTarget[] = organizable.map((o) => ({
+    id: o.id,
+    name: o.name,
+    personal: o.personal,
+    products: products.filter((p) => p.organizationId === o.id).map((p) => ({ id: p.id, name: p.name })),
+  }));
+  // Only people who can change something get the Edit button.
+  const canCustomize = ["org:update", "resource:organize", "dashboard:write"].some((p) => ctx.orgIdsWith(p as Parameters<typeof ctx.orgIdsWith>[0]).length > 0);
   const notices: Notice[] = [
     ...summary.pending.slice(0, 5).map<Notice>((p) => ({
       kind: "proposal",
@@ -31,6 +45,7 @@ export async function TopBar({ children }: { children?: React.ReactNode }) {
     <div className="flex flex-wrap items-center gap-3 pl-14 pr-[14px] pt-1.5 md:pl-[14px]">
       <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
       <div className="ml-auto flex items-center gap-2.5">
+        {canCustomize && <CustomizeMenu addTargets={addTargets} />}
         <NotificationsButton notices={notices} />
         <AccountMenu user={{ name: u.name, email: u.email, username: u.displayUsername ?? u.username ?? null, isInstanceAdmin: u.role === "admin" }} />
       </div>

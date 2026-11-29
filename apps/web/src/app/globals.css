@@ -266,6 +266,10 @@
   .btn:disabled { opacity: 0.6; cursor: not-allowed; }
   .avbtn { position: relative; border: 0; padding: 0; border-radius: 50%; color: #fff; display: grid; place-items: center; font-family: var(--font-display); font-weight: 600; cursor: pointer; flex: none; }
   .avbtn:hover .badge { background: var(--orange); color: #1c1206; }
+  /* A logo that can be edited (top bar → Edit → Edit logos and icons): dashed outline, "Edit" on hover or focus. */
+  .logo-edit { position: relative; flex: none; padding: 0; border: 0; background: transparent; cursor: pointer; display: grid; place-items: center; outline: 2px dashed var(--orange-line); outline-offset: 3px; }
+  .logo-edit .ov { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; background: rgba(0, 0, 0, 0.6); color: #fff; font-weight: 600; opacity: 0; transition: opacity 0.15s; }
+  .logo-edit:hover .ov, .logo-edit:focus-visible .ov { opacity: 1; }
   .badge { position: absolute; right: -3px; bottom: -3px; width: 24px; height: 24px; border-radius: 50%; background: var(--inv); color: var(--inv-tx); border: 2px solid var(--page); display: grid; place-items: center; }
   .badge > svg { width: 12px; height: 12px; stroke-width: 2.2; }
 

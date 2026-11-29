@@ -19,6 +19,7 @@ import { organization, user } from "./auth";
 
 export const resourceType = pgEnum("resource_type", [
   "application",
+  "website",
   "domain",
   "server",
   "container",
@@ -66,6 +67,39 @@ export const organizationSettings = pgTable("organization_settings", {
     .references(() => organization.id, { onDelete: "cascade" }),
   /** PRD 8.12: AI access can be switched off or made read-only per organization. */
   aiAccess: aiAccess("ai_access").notNull().default("read_write"),
+  /**
+   * Set for a person's own space ("Personal"): an organization Command makes
+   * for each person in command.yaml, with that person as its only member.
+   */
+  personalForUserId: text("personal_for_user_id")
+    .unique()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /**
+   * What was changed in Command rather than in command.yaml (ADR-0012). The
+   * file no longer overwrites it. Made in Command: the file never detaches it.
+   */
+  createdInUi: boolean("created_in_ui").notNull().default(false),
+  /** Name, slug and AI access. */
+  detailsInUi: boolean("details_in_ui").notNull().default(false),
+  /** Who is a member, and their roles. */
+  membersInUi: boolean("members_in_ui").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * People whose details were changed in Command rather than in command.yaml
+ * (ADR-0012). No row means the file manages everything about the person.
+ */
+export const personSettings = pgTable("person_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Added in Command: leaving command.yaml doesn't block them. */
+  createdInUi: boolean("created_in_ui").notNull().default(false),
+  /** Name, email and password. */
+  profileInUi: boolean("profile_in_ui").notNull().default(false),
+  /** Instance admin, two-factor requirement and blocked. */
+  accessInUi: boolean("access_in_ui").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -115,7 +149,7 @@ export const product = pgTable(
 
 export const connection = pgTable("connection", {
   id: text("id").primaryKey(),
-  /** The connection's `id` in command.yaml. Connections are declared there, never created in the UI. */
+  /** The connection's `id` in command.yaml. null for one added in Command. */
   configKey: text("config_key").unique(),
   provider: connectionProvider("provider").notNull(),
   name: text("name").notNull(),
@@ -133,6 +167,8 @@ export const connection = pgTable("connection", {
   credentialCiphertext: text("credential_ciphertext"),
   credentialKeyVersion: integer("credential_key_version"),
   enabled: boolean("enabled").notNull().default(true),
+  /** Added or changed in Command (ADR-0012): command.yaml no longer changes or disables it. */
+  managedInUi: boolean("managed_in_ui").notNull().default(false),
   lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
   lastError: text("last_error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -150,6 +186,8 @@ export const resource = pgTable(
     displayName: text("display_name").notNull(),
     url: text("url"),
     description: text("description"),
+    /** Its own icon, as `/api/media/<id>`. When empty, the UI falls back to the product's icon, then the type. */
+    icon: text("icon"),
 
     /** Provenance: who stated these facts. */
     source: resourceSource("source").notNull(),

@@ -15,6 +15,7 @@ import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { newId, schema, type Database } from "@command/db";
 import { recordAudit } from "./audit";
+import { providerMetadata, readResourceDetails, withDetails } from "./resource-details";
 import { runRules } from "./rules";
 import type { ResourceType } from "./widgets";
 
@@ -106,7 +107,7 @@ export async function syncConnection(db: Database, connectionId: string, discove
 
     const existing = seen.size
       ? await tx
-          .select({ id: schema.resource.id, externalId: schema.resource.externalId, status: schema.resource.status })
+          .select({ id: schema.resource.id, externalId: schema.resource.externalId, status: schema.resource.status, metadata: schema.resource.metadata })
           .from(schema.resource)
           .where(and(eq(schema.resource.connectionId, connectionId), inArray(schema.resource.externalId, [...seen.keys()])))
       : [];
@@ -120,7 +121,8 @@ export async function syncConnection(db: Database, connectionId: string, discove
         displayName: cleanText(d.displayName, 120) ?? externalId,
         url: cleanUrl(d.url) ?? null,
         description: cleanText(d.description) ?? null,
-        metadata: (cleanMetadata(d.metadata) as Record<string, unknown>) ?? {},
+        // The "manual" key is a person's own details. A provider can never set it.
+        metadata: providerMetadata((cleanMetadata(d.metadata) as Record<string, unknown>) ?? {}),
         expiresAt: d.expiresAt && !Number.isNaN(d.expiresAt.getTime()) ? d.expiresAt : null,
         hostingProvider: cleanText(d.hosting?.provider ?? fallbackHosting.provider, 80) ?? null,
         hostingRegion: cleanText(d.hosting?.region ?? fallbackHosting.region, 80) ?? null,
@@ -131,7 +133,10 @@ export async function syncConnection(db: Database, connectionId: string, discove
       const prior = byExternal.get(externalId);
       if (prior) {
         // Facts are refreshed. Ownership (organization, product, assignedVia) is never touched here.
-        await tx.update(schema.resource).set(facts).where(eq(schema.resource.id, prior.id));
+        await tx
+          .update(schema.resource)
+          .set({ ...facts, metadata: withDetails(facts.metadata, readResourceDetails(prior.metadata)) })
+          .where(eq(schema.resource.id, prior.id));
         result.updated++;
         if (prior.status === "missing") result.restored++;
       } else {

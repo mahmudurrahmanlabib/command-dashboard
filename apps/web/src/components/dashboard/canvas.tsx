@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout as RglLayout } from "react-grid-layout";
-import { CheckIcon, ChevronDownIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { Layout, LayoutInput, ResourceRow, Section, Widget, WidgetData } from "@command/core";
 import { saveLayoutAction } from "@/app/actions";
@@ -19,6 +19,7 @@ import { HEALTH_TYPES, WidgetView, sectionCount, sectionSummary, type DashboardE
 import { TYPE_LABEL } from "@/components/dashboard/resource-type";
 import { RangePills } from "@/components/home/range-pills";
 import { LogoButton } from "@/components/logo-editor";
+import { useLayoutEditor } from "@/components/shell/customize";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -111,6 +112,8 @@ export function DashboardCanvas(props: Props) {
     setTitle(props.dashboard.title);
     setEditing(true);
   };
+  // "Edit layout" lives in the top bar's Edit menu, not on the page.
+  useLayoutEditor(startEditing, props.canEdit && !editing);
   const cancel = () => {
     setDraft(props.layout);
     setTitle(props.dashboard.title);
@@ -176,15 +179,12 @@ export function DashboardCanvas(props: Props) {
             <span className="truncate text-[13px]" style={{ color: "var(--muted)" }}>{subtitle}</span>
           )}
         </div>
-        {props.canEdit &&
-          (editing ? (
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="pill" onClick={cancel} disabled={saving}><XIcon aria-hidden="true" />Cancel</button>
-              <button type="button" className="pill solid" onClick={save} disabled={saving}><CheckIcon aria-hidden="true" />{saving ? "Saving…" : "Save layout"}</button>
-            </div>
-          ) : (
-            <button type="button" className="pill solid" onClick={startEditing}><PencilIcon aria-hidden="true" />Edit layout</button>
-          ))}
+        {props.canEdit && editing && (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="pill" onClick={cancel} disabled={saving}><XIcon aria-hidden="true" />Cancel</button>
+            <button type="button" className="pill solid" onClick={save} disabled={saving}><CheckIcon aria-hidden="true" />{saving ? "Saving…" : "Save layout"}</button>
+          </div>
+        )}
       </PageHeader>
 
       <PageBody>
@@ -194,7 +194,7 @@ export function DashboardCanvas(props: Props) {
           <div className="card p-10 text-center">
             <p className="disp m-0 text-xl" style={{ fontWeight: 500 }}>This dashboard is empty</p>
             <p className="m-0 mt-1" style={{ color: "var(--muted)" }}>
-              {props.canEdit ? "Edit the layout to add sections and widgets, or ask your AI to design it." : "Nobody has added anything here yet."}
+              {props.canEdit ? "Choose Edit in the top bar, then Edit layout, to add sections and widgets. Or ask your AI to design it." : "Nobody has added anything here yet."}
             </p>
           </div>
         )}
@@ -406,6 +406,8 @@ function AddWidgetDialog({
         return { type, config: { ...(productId ? { productId } : {}), ...(resourceType !== "any" ? { resourceType } : {}), limit: 10 } };
       case "product-summary":
         return productId ? { type, config: { productId } } : null;
+      case "hosts":
+        return { type, config: productId ? { productId } : {} };
       case "markdown":
         return { type, config: { text } };
       default:
@@ -447,7 +449,7 @@ function AddWidgetDialog({
               ))}
             </fieldset>
           )}
-          {(type === "resource-list" || type === "product-summary" || HEALTH_TYPES.has(type)) && (
+          {(type === "resource-list" || type === "hosts" || type === "product-summary" || HEALTH_TYPES.has(type)) && (
             <div className="grid gap-2">
               <Label>Product</Label>
               <Select value={productId || "all"} onValueChange={(v) => setProductId(v === "all" ? "" : v)}>

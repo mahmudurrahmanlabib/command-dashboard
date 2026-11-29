@@ -16,6 +16,7 @@ import { schema, type Database, type Tx } from "@command/db";
 import { visibleResourceCondition, type AuthContext } from "./authz";
 import { recordAudit } from "./audit";
 import { CommandError, notFound } from "./errors";
+import { moveResourceIcon } from "./logos";
 import { listOrganizations } from "./orgs";
 import { listProducts } from "./catalog";
 import { assistantName, clientNames } from "./overview";
@@ -403,7 +404,7 @@ export async function assignResources(db: Database, ctx: AuthContext, input: z.i
 
   return db.transaction(async (tx) => {
     const rows = await tx
-      .select({ id: res.id, organizationId: res.organizationId, productId: res.productId, connectionId: res.connectionId })
+      .select({ id: res.id, organizationId: res.organizationId, productId: res.productId, connectionId: res.connectionId, icon: res.icon })
       .from(res)
       .where(and(inArray(res.id, ids), visibleResourceCondition(ctx)))
       .for("update");
@@ -423,6 +424,7 @@ export async function assignResources(db: Database, ctx: AuthContext, input: z.i
         .update(res)
         .set({ organizationId: data.organizationId, productId: data.productId ?? null, assignedVia: "manual", assignedByRuleId: null, assignedAt: now, updatedAt: now })
         .where(eq(res.id, r.id));
+      if (r.organizationId !== data.organizationId) await moveResourceIcon(tx, r.icon, data.organizationId);
       await recordAudit(tx, {
         actorUserId: ctx.principal.userId,
         via: ctx.principal.via,
