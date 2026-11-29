@@ -23,7 +23,7 @@ The UI uses lucide icons. The logo picker lets people choose icons from [homarr-
 
 Provider and assistant logos shown next to connections, hosting providers and AI proposals are bundled in `apps/web/public/icons/`:
 
-- From [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0): `anthropic`, `aws`, `aws-light`, `chatgpt`, `cloudflare`, `digital-ocean`, `docker`, `fly-io`, `github`, `github-light`, `google-cloud`, `hetzner`, `linode`, `n8n`, `netlify`, `ovh`, `railway`, `uptime-kuma`, `vercel`, `vercel-light`.
+- From [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0): `anthropic`, `aws`, `aws-light`, `chatgpt`, `cloudflare`, `digital-ocean`, `docker`, `fly-io`, `github`, `github-light`, `google-cloud`, `hetzner`, `linode`, `n8n`, `netlify`, `ovh`, `railway`, `uptime-kuma`, `vercel`, `vercel-light`, `stripe`, `plausible`, `google-calendar`, `microsoft-outlook`, `cal-com`, `ollama`, `prometheus`, `grafana`, `portainer`, `proxmox`, `pi-hole`, `gmail`, `slack`.
 - `claude.svg` from [selfh.st/icons](https://selfh.st/icons/) (CC BY 4.0). Icons by selfh.st/icons.
 
 All logos remain their owners' trademarks and are used only to identify the provider or assistant.

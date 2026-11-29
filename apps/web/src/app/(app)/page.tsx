@@ -1,20 +1,26 @@
-import { getDomainExpiry, getHosting, getIssues, getOrgHealthRollup, getPendingByOrg, getResourceHealthContext, getUptime, listDashboards } from "@command/core";
-import { Chip, PageBody, PageHeader, PageTitle, SectionHead, Stat } from "@/components/cmd/primitives";
+import Link from "next/link";
+import { CalendarDaysIcon, PlugIcon } from "lucide-react";
+import { getDomainExpiry, getHosting, getIssues, getMeetingAnalytics, getOrgHealthRollup, getPendingByOrg, getResourceHealthContext, getUptime, listDashboards, listIntegrations } from "@command/core";
+import { MeetingStatsCard } from "@/components/calendar/meeting-stats";
+import { Chip, PageBody, PageHeader, PageTitle, SectionHead, Stat, ago } from "@/components/cmd/primitives";
+import { ProviderLogo } from "@/components/cmd/provider-logo";
+import { AgendaList } from "@/components/connected/feeds";
 import { DomainExpiryWidget, HostingWidget, IssuesWidget, UptimeWidget } from "@/components/health/health-widgets";
 import { OrgCard } from "@/components/home/org-card";
 import { RangePills, parseRange } from "@/components/home/range-pills";
 import { OrgScope } from "@/components/shell/org-scope";
 import { TodayDate, TopBar } from "@/components/shell/top-bar";
 import { getShellData } from "@/lib/shell-data";
+import { getViewerTimeZone } from "@/lib/viewer-tz";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   const { range } = await searchParams;
   const days = parseRange(range);
-  const { ctx, db, orgs, summary } = await getShellData();
+  const [{ ctx, db, orgs, summary }, timeZone] = await Promise.all([getShellData(), getViewerTimeZone()]);
 
-  const [expiry, uptime, issues, hosting, rollup, pending, dashboards] = await Promise.all([
+  const [expiry, uptime, issues, hosting, rollup, pending, dashboards, meetings, integrations] = await Promise.all([
     getDomainExpiry(db, ctx, {}, { limit: 6 }),
     getUptime(db, ctx, {}, { days }),
     getIssues(db, ctx, {}, { days }),
@@ -22,7 +28,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getOrgHealthRollup(db, ctx, { days }),
     getPendingByOrg(db, ctx),
     listDashboards(db, ctx),
+    getMeetingAnalytics(db, ctx, { timeZone }),
+    listIntegrations(db, ctx),
   ]);
+  const nowIso = new Date().toISOString();
+  const laterToday = meetings.today.agenda.filter((e) => e.endsAt > nowIso);
+  const attention = integrations.filter((i) => i.status === "failing" || i.status === "stale" || i.status === "no_connector");
+  const syncing = integrations.filter((i) => i.status === "healthy").length;
   const context = await getResourceHealthContext(db, ctx, [
     ...uptime.resources.filter((r) => !r.lastOk).map((r) => r.id),
     ...issues.open.map((i) => i.resourceId),
@@ -61,6 +73,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <>
             <Stat value={summary.totalResources} badge={summary.unassigned ? `${summary.unassigned} unassigned` : undefined} tone="hot" label="Resources" />
             <Stat value={issues.openCount} badge={issues.bySeverity.critical ? `${issues.bySeverity.critical} critical` : undefined} tone="bad" label="Open issues" />
+            {meetings.calendars > 0 && <Stat value={meetings.today.meetings} badge={meetings.today.upcoming ? `${meetings.today.upcoming} to come` : undefined} tone="conn" label={meetings.today.meetings === 1 ? "Meeting today" : "Meetings today"} />}
             {nextRenewal && <Stat value={nextRenewal.daysLeft} badge="next renewal" tone="warn" label={nextRenewal.daysLeft === 1 ? "Day" : "Days"} />}
           </>
         }
@@ -70,6 +83,58 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </PageHeader>
 
       <PageBody>
+        <section aria-labelledby="today-h" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SectionHead id="today-h">Today</SectionHead>
+            <span className="text-[13px]" style={{ color: "var(--muted)" }}>
+              {meetings.calendars ? `${plural(meetings.calendars, "calendar")} · times in ${meetings.timeZone.replace(/_/g, " ")}` : "Your day, from your connected calendars"}
+              {meetings.failingSources ? ` · ${plural(meetings.failingSources, "calendar source")} failing` : ""}
+            </span>
+            <Link className="pill sm ml-auto" href="/calendar"><CalendarDaysIcon aria-hidden="true" />Calendar</Link>
+          </div>
+          <div className="g12">
+            <section aria-labelledby="agenda-h" className="hc" style={{ gridColumn: "span 5" }}>
+              <h3 id="agenda-h" className="disp m-0" style={{ fontSize: 19, fontWeight: 500 }}>Agenda</h3>
+              {meetings.calendars === 0 ? (
+                <p className="m-0 text-[13px]" style={{ color: "var(--muted)" }}>
+                  <Link className="lnk" href="/connections?add=google-calendar">Connect Google Calendar</Link>, Outlook, Cal.com, CalDAV or an ICS feed to see your meetings here.
+                </p>
+              ) : (
+                <AgendaList events={laterToday} timeZone={meetings.timeZone} empty={meetings.today.meetings ? "Nothing else today." : "Nothing scheduled today."} limit={6} />
+              )}
+            </section>
+            <div style={{ gridColumn: "span 4" }}>
+              <MeetingStatsCard a={meetings} title="Meetings" />
+            </div>
+            <section aria-labelledby="attention-h" className="hc" style={{ gridColumn: "span 3" }}>
+              <div className="flex items-center gap-2">
+                <h3 id="attention-h" className="disp m-0 flex-1" style={{ fontSize: 19, fontWeight: 500 }}>Integrations</h3>
+                {integrations.length > 0 && <Chip size="xs" tone={attention.length ? "bad" : "ok"}>{attention.length ? `${attention.length} need attention` : "All syncing"}</Chip>}
+              </div>
+              {attention.length > 0 ? (
+                <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+                  {attention.slice(0, 5).map((i) => (
+                    <li key={i.connectionId} className="flex min-w-0 items-center gap-2.5">
+                      <ProviderLogo name={i.provider} size={26} />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-[13.5px] font-medium">{i.name}</span>
+                        <span className="truncate text-[12px]" style={{ color: i.lastError ? "var(--red-tx)" : "var(--faint)" }} title={i.lastError ?? undefined}>
+                          {i.status === "no_connector" ? "No connector for this provider" : i.lastError ?? (i.lastSyncAt ? `Last synced ${ago(i.lastSyncAt)}` : "Never synced")}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="m-0 text-[13px]" style={{ color: "var(--muted)" }}>
+                  {integrations.length ? `${plural(syncing, "integration")} syncing.` : "Nothing connected yet. Calendars, payments, analytics, AI providers and infrastructure all connect from one place."}
+                </p>
+              )}
+              <Link className="lnk mt-auto inline-flex items-center gap-1.5 text-[13px]" href="/connections"><PlugIcon style={{ width: 14, height: 14 }} aria-hidden="true" />{integrations.length ? "Manage connections" : "Connect a service"}</Link>
+            </section>
+          </div>
+        </section>
+
         <section aria-labelledby="health-h" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2.5">
             <SectionHead id="health-h">Health</SectionHead>

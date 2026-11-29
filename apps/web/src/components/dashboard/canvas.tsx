@@ -10,11 +10,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout as RglLayout } from "react-grid-layout";
-import { CheckIcon, ChevronDownIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, MaximizeIcon, MinimizeIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { Layout, LayoutInput, ResourceRow, Section, Widget, WidgetData } from "@command/core";
 import { saveLayoutAction } from "@/app/actions";
 import { Chip, PageBody, PageHeader, SectionHead } from "@/components/cmd/primitives";
+import { ShareButton } from "@/components/dashboard/share-dialog";
 import { HEALTH_TYPES, WidgetView, sectionCount, sectionSummary, type DashboardExtras } from "@/components/dashboard/widgets";
 import { TYPE_LABEL } from "@/components/dashboard/resource-type";
 import { RangePills } from "@/components/home/range-pills";
@@ -27,6 +28,33 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 type WidgetDef = { type: string; title: string; description: string; needsResourceId: boolean; defaultSize: { w: number; h: number }; minSize: { w: number; h: number }; maxSize: { w: number; h: number } };
+export type MetricOption = { key: string; label: string; unit: string; category: string; sensitive: boolean };
+
+const REFRESH = [
+  { value: 0, label: "Never" },
+  { value: 30, label: "Every 30 seconds" },
+  { value: 60, label: "Every minute" },
+  { value: 300, label: "Every 5 minutes" },
+  { value: 900, label: "Every 15 minutes" },
+] as const;
+const ACTIVITY_GROUPS = [
+  ["money", "Payments"],
+  ["customers", "Customers"],
+  ["delivery", "Deployments and releases"],
+  ["agents", "Agents"],
+  ["communication", "Messages"],
+  ["operations", "Alerts"],
+] as const;
+const CATEGORIES = [
+  ["calendar", "Calendars"],
+  ["business", "Business"],
+  ["analytics", "Analytics"],
+  ["ai", "AI"],
+  ["infrastructure", "Infrastructure"],
+  ["monitoring", "Monitoring"],
+  ["development", "Development"],
+  ["communication", "Communication"],
+] as const;
 
 type Props = {
   dashboard: { id: string; title: string; revision: number };
@@ -38,6 +66,10 @@ type Props = {
   widgetDefs: WidgetDef[];
   orgResources: ResourceRow[];
   products: { id: string; name: string }[];
+  /** Metrics the metric widgets can show. */
+  metrics: MetricOption[];
+  /** May make read-only share links (owners and admins), and include financial data in them. */
+  share?: { canShare: boolean; canShareFinancial: boolean };
   extras: DashboardExtras;
   /** "you", a person's name, or null when nobody has saved it yet. */
   editedBy: string | null;
@@ -63,6 +95,29 @@ export function DashboardCanvas(props: Props) {
   const [adding, setAdding] = useState<string | null>(null); // section id
   const [saving, start] = useTransition();
   const { width, containerRef, mounted } = useContainerWidth();
+  const [fullscreen, setFullscreen] = useState(false);
+  const refreshSeconds = (editing ? draft.settings?.refreshSeconds : props.layout.settings?.refreshSeconds) ?? 0;
+
+  // An open dashboard refreshes itself at its chosen interval (never while editing or hidden).
+  useEffect(() => {
+    if (editing || !refreshSeconds) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, refreshSeconds * 1000);
+    return () => clearInterval(t);
+  }, [editing, refreshSeconds, router]);
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+  const toggleFullscreen = () => {
+    const el = document.getElementById(`dash-${props.dashboard.id}`);
+    if (!el) return;
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void el.requestFullscreen?.().catch(() => toast.error("This browser doesn't allow full screen here"));
+  };
   const layout = editing ? draft : props.layout;
   const defs = useMemo(() => new Map(props.widgetDefs.map((d) => [d.type, d])), [props.widgetDefs]);
 
@@ -124,6 +179,7 @@ export function DashboardCanvas(props: Props) {
     start(async () => {
       const input: LayoutInput = {
         schemaVersion: 1,
+        ...(draft.settings?.refreshSeconds ? { settings: { refreshSeconds: draft.settings.refreshSeconds } } : {}),
         // Temporary ids are dropped so the server assigns real ones.
         sections: draft.sections.map((s) => ({ ...(s.id.startsWith("tmp-") ? {} : { id: s.id }), title: s.title })),
         widgets: draft.widgets.map((w) => {
@@ -156,7 +212,7 @@ export function DashboardCanvas(props: Props) {
     .join(" · ");
 
   return (
-    <div ref={containerRef} className="min-w-0">
+    <div ref={containerRef} id={`dash-${props.dashboard.id}`} className="dash-root min-w-0">
       <PageHeader stats={props.stats}>
         <LogoButton
           target={{ kind: "organization", id: props.org.id }}
@@ -180,9 +236,31 @@ export function DashboardCanvas(props: Props) {
           )}
         </div>
         {props.canEdit && editing && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-[13px]" style={{ color: "var(--muted)" }}>
+              Refresh
+              <select
+                className="inp"
+                style={{ height: 38, width: "auto", borderRadius: 999 }}
+                value={draft.settings?.refreshSeconds ?? 0}
+                onChange={(e) => setDraft((d) => ({ ...d, settings: { refreshSeconds: Number(e.target.value) as 0 | 30 | 60 | 300 | 900 } }))}
+              >
+                {REFRESH.map((r) => (
+                  <option key={r.value} value={r.value}>{r.label}</option>
+                ))}
+              </select>
+            </label>
             <button type="button" className="pill" onClick={cancel} disabled={saving}><XIcon aria-hidden="true" />Cancel</button>
             <button type="button" className="pill solid" onClick={save} disabled={saving}><CheckIcon aria-hidden="true" />{saving ? "Saving…" : "Save layout"}</button>
+          </div>
+        )}
+        {!editing && (
+          <div className="flex flex-wrap items-center gap-2">
+            {refreshSeconds > 0 && <Chip size="xs">Refreshes {REFRESH.find((r) => r.value === refreshSeconds)?.label.toLowerCase()}</Chip>}
+            {props.share?.canShare && !fullscreen && <ShareButton dashboardId={props.dashboard.id} canShareFinancial={props.share.canShareFinancial} />}
+            <button type="button" className="cbtn" style={{ width: 38, height: 38 }} onClick={toggleFullscreen} aria-label={fullscreen ? "Leave full screen" : "Full screen"} title={fullscreen ? "Leave full screen" : "Full screen"}>
+              {fullscreen ? <MinimizeIcon className="i" aria-hidden="true" /> : <MaximizeIcon className="i" aria-hidden="true" />}
+            </button>
           </div>
         )}
       </PageHeader>
@@ -202,7 +280,7 @@ export function DashboardCanvas(props: Props) {
         {sections.map((section) => {
           const widgets = layout.widgets.filter((w) => w.sectionId === section.id).sort(byPosition);
           const isClosed = !editing && collapsed[section.id];
-          const hasRange = widgets.some((w) => w.type === "uptime" || w.type === "issues");
+          const hasRange = widgets.some((w) => ["uptime", "issues", "metric", "metric-chart", "business-kpis", "ai-usage"].includes(w.type));
           return (
             <section key={section.id} className="flex flex-col gap-4" aria-labelledby={`h-${section.id}`}>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -316,6 +394,7 @@ export function DashboardCanvas(props: Props) {
         defs={props.widgetDefs}
         resources={props.orgResources}
         products={props.products}
+        metrics={props.metrics}
         onAdd={(w) => {
           const def = defs.get(w.type)!;
           const sectionWidgets = draft.widgets.filter((x) => x.sectionId === adding);
@@ -379,6 +458,7 @@ function AddWidgetDialog({
   defs,
   resources,
   products,
+  metrics,
   onAdd,
 }: {
   open: boolean;
@@ -386,6 +466,7 @@ function AddWidgetDialog({
   defs: WidgetDef[];
   resources: ResourceRow[];
   products: { id: string; name: string }[];
+  metrics: MetricOption[];
   onAdd: (w: Omit<Widget, "id" | "sectionId" | "position">) => void;
 }) {
   const [type, setType] = useState("app-link");
@@ -394,7 +475,14 @@ function AddWidgetDialog({
   const [resourceType, setResourceType] = useState<string>("any");
   const [text, setText] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [metric, setMetric] = useState(metrics[0]?.key ?? "revenue");
+  const [chartMetrics, setChartMetrics] = useState<string[]>(["revenue"]);
+  const [days, setDays] = useState(30);
+  const [agendaDays, setAgendaDays] = useState(7);
+  const [groups, setGroups] = useState<string[]>([]);
+  const [category, setCategory] = useState("");
   const def = defs.find((d) => d.type === type);
+  const product = productId ? { productId } : {};
 
   const build = (): Omit<Widget, "id" | "sectionId" | "position"> | null => {
     switch (type) {
@@ -410,6 +498,24 @@ function AddWidgetDialog({
         return { type, config: productId ? { productId } : {} };
       case "markdown":
         return { type, config: { text } };
+      case "metric":
+        return metric ? { type, config: { metric, days, ...product } } : null;
+      case "metric-chart":
+        return chartMetrics.length ? { type, config: { metrics: chartMetrics, days, ...product } } : null;
+      case "business-kpis":
+        return { type, config: { days, ...product } };
+      case "activity-feed":
+        return { type, config: { limit: 10, ...(groups.length ? { groups } : {}), ...product } };
+      case "calendar-agenda":
+        return { type, config: { days: agendaDays, ...product } };
+      case "meeting-stats":
+        return { type, config: { ...product } };
+      case "ai-usage":
+        return { type, config: { days } };
+      case "ai-providers":
+        return { type, config: {} };
+      case "integration-health":
+        return { type, config: category ? { category } : {} };
       default:
         return { type, config: HEALTH_TYPES.has(type) && productId ? { productId } : {} };
     }
@@ -449,7 +555,68 @@ function AddWidgetDialog({
               ))}
             </fieldset>
           )}
-          {(type === "resource-list" || type === "hosts" || type === "product-summary" || HEALTH_TYPES.has(type)) && (
+          {type === "metric" && (
+            <div className="grid gap-2">
+              <Label>Metric</Label>
+              <Select value={metric} onValueChange={setMetric}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{metrics.map((m) => <SelectItem key={m.key} value={m.key}>{m.label}{m.sensitive ? " (financial)" : ""}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          )}
+          {type === "metric-chart" && (
+            <fieldset className="grid max-h-56 gap-1 overflow-auto p-2" style={{ borderRadius: 14, border: "1px solid var(--line2)" }}>
+              <legend className="px-1 text-sm font-medium">Metrics (up to 4, same unit)</legend>
+              {metrics.map((m) => (
+                <label key={m.key} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={chartMetrics.includes(m.key)} disabled={!chartMetrics.includes(m.key) && chartMetrics.length >= 4} onChange={(e) => setChartMetrics((s) => (e.target.checked ? [...s, m.key] : s.filter((x) => x !== m.key)))} style={{ accentColor: "var(--orange)" }} />
+                  {m.label}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {(type === "metric" || type === "metric-chart" || type === "business-kpis" || type === "ai-usage") && (
+            <div className="grid gap-2">
+              <Label>Period</Label>
+              <Select value={String(days)} onValueChange={(v) => setDays(Number(v))}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{[7, 30, 90].map((d) => <SelectItem key={d} value={String(d)}>{d} days</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          )}
+          {type === "calendar-agenda" && (
+            <div className="grid gap-2">
+              <Label>Days ahead</Label>
+              <Select value={String(agendaDays)} onValueChange={(v) => setAgendaDays(Number(v))}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{[1, 3, 7, 14].map((d) => <SelectItem key={d} value={String(d)}>{d === 1 ? "Today" : `${d} days`}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          )}
+          {type === "activity-feed" && (
+            <fieldset className="grid gap-1 p-2" style={{ borderRadius: 14, border: "1px solid var(--line2)" }}>
+              <legend className="px-1 text-sm font-medium">Kinds (none = all)</legend>
+              {ACTIVITY_GROUPS.map(([g, label]) => (
+                <label key={g} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={groups.includes(g)} onChange={(e) => setGroups((s) => (e.target.checked ? [...s, g] : s.filter((x) => x !== g)))} style={{ accentColor: "var(--orange)" }} />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {type === "integration-health" && (
+            <div className="grid gap-2">
+              <Label>Category</Label>
+              <Select value={category || "all"} onValueChange={(v) => setCategory(v === "all" ? "" : v)}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All integrations</SelectItem>
+                  {CATEGORIES.map(([c, label]) => <SelectItem key={c} value={c}>{label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          {(type === "resource-list" || type === "hosts" || type === "product-summary" || HEALTH_TYPES.has(type) || ["metric", "metric-chart", "business-kpis", "activity-feed", "calendar-agenda", "meeting-stats"].includes(type)) && (
             <div className="grid gap-2">
               <Label>Product</Label>
               <Select value={productId || "all"} onValueChange={(v) => setProductId(v === "all" ? "" : v)}>

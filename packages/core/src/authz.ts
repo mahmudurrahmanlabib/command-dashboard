@@ -109,6 +109,11 @@ export type Principal = {
   /** undefined = a first-party session with the user's full role permissions. */
   scopes?: ReadonlySet<string>;
   isInstanceAdmin: boolean;
+  /**
+   * Set only for someone opening a dashboard share link: no user, read-only, one
+   * organization, one dashboard. See AuthContext.forShare.
+   */
+  share?: { id: string; dashboardId: string };
 };
 
 type Membership = { organizationId: string; role: OrgRole; aiAccess: "off" | "read" | "read_write" };
@@ -122,7 +127,26 @@ export class AuthContext {
     public readonly principal: Principal,
     private readonly memberships: Map<string, Membership>,
     private readonly managedConnectionIds: Set<string>,
+    /** A share link's fixed permissions, instead of a role's. */
+    private readonly shareAllows?: ReadonlySet<Permission>,
   ) {}
+
+  /**
+   * The context behind a dashboard share link (anyone holding the link). It can
+   * read one organization's dashboard data and nothing else: no writes, no
+   * connection settings, no Unassigned resources, financial data only when the
+   * link was created with it. Built by core only (see dashboard-shares.ts).
+   */
+  static forShare(share: { id: string; dashboardId: string; organizationId: string; includeFinancial: boolean }): AuthContext {
+    const allows = new Set<Permission>(["org:read", "dashboard:read", "resource:read", "connection:read", "calendar:read"]);
+    if (share.includeFinancial) allows.add("finance:read");
+    return new AuthContext(
+      { userId: `share:${share.id}`, via: "ui", isInstanceAdmin: false, share: { id: share.id, dashboardId: share.dashboardId } },
+      new Map([[share.organizationId, { organizationId: share.organizationId, role: "viewer", aiAccess: "off" }]]),
+      new Set(),
+      allows,
+    );
+  }
 
   static async load(db: Tx, principal: Principal): Promise<AuthContext> {
     const rows = await db
@@ -172,6 +196,7 @@ export class AuthContext {
   can(permission: Permission, organizationId: string): boolean {
     const membership = this.memberships.get(organizationId);
     if (!membership) return false;
+    if (this.shareAllows) return this.shareAllows.has(permission);
     if (!ROLE_PERMISSIONS[membership.role].has(permission)) return false;
     return this.scopeAllows(permission) && this.aiAccessAllows(permission, membership);
   }

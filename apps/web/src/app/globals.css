@@ -416,3 +416,6 @@
 /* Edit mode: a dashed outline marks each draggable widget. */
 .dedit { border-radius: 22px; outline: 1.5px dashed var(--line2); outline-offset: 3px; }
 .dedit:hover, .react-draggable-dragging .dedit { outline-color: var(--orange-line); }
+/* Full screen: the dashboard alone, on the page background, scrolling inside. */
+.dash-root:fullscreen { background: var(--page); color: var(--text); overflow: auto; padding: 28px clamp(16px, 3vw, 40px); }
+.dash-root:fullscreen::backdrop { background: var(--page); }

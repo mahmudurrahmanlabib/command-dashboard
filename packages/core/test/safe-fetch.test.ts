@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BlockedAddressError, classifyAddress, createHttpClient, resolveChecked, type Transport } from "../src/safe-fetch";
 
+const res = (status: number, headers: Record<string, string>, body = "") => ({ status, headers, body: Buffer.from(body) });
 const lookup = (map: Record<string, string[]>) => async (host: string) => (map[host] ?? []).map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
 
 describe("address classification", () => {
@@ -43,8 +44,8 @@ describe("the client", () => {
     const seen: { url: string; address?: string; auth?: string }[] = [];
     const transport: Transport = async ({ url, address, headers }) => {
       seen.push({ url: url.toString(), address: address?.address, auth: headers.authorization });
-      if (url.hostname === "api.example") return { status: 302, headers: { location: "https://cdn.example/file" }, body: Buffer.from("") };
-      return { status: 200, headers: { "content-type": "application/json" }, body: Buffer.from('{"ok":true}') };
+      if (url.hostname === "api.example") return res(302, { location: "https://cdn.example/file" });
+      return res(200, { "content-type": "application/json" }, '{"ok":true}');
     };
     const http = createHttpClient({ allowPrivate: false }, { transport, lookup: lookup({ "api.example": ["93.184.216.34"], "cdn.example": ["93.184.216.35"] }) });
     const body = await http.json<{ ok: boolean }>({ url: "https://api.example/start", headers: { authorization: "Bearer secret-token" } });
@@ -55,7 +56,7 @@ describe("the client", () => {
 
   it("checks a redirect target again and refuses a private one", async () => {
     const transport: Transport = async ({ url }) =>
-      url.hostname === "public.example" ? { status: 301, headers: { location: "http://127.0.0.1:8080/admin" }, body: Buffer.from("") } : { status: 200, headers: {}, body: Buffer.from("x") };
+      url.hostname === "public.example" ? res(301, { location: "http://127.0.0.1:8080/admin" }) : res(200, {}, "x");
     const http = createHttpClient({ allowPrivate: false }, { transport, lookup: lookup({ "public.example": ["93.184.216.34"] }) });
     await expect(http.request({ url: "https://public.example/" })).rejects.toBeInstanceOf(BlockedAddressError);
   });
@@ -64,7 +65,7 @@ describe("the client", () => {
     let calls = 0;
     const transport: Transport = async () => {
       calls++;
-      return calls === 1 ? { status: 503, headers: { "retry-after": "0" }, body: Buffer.from("") } : { status: 200, headers: {}, body: Buffer.from("{}") };
+      return calls === 1 ? res(503, { "retry-after": "0" }) : res(200, {}, "{}");
     };
     const http = createHttpClient({ allowPrivate: false }, { transport, lookup: lookup({ "api.example": ["93.184.216.34"] }) });
     expect((await http.request({ url: "https://api.example/" })).status).toBe(200);

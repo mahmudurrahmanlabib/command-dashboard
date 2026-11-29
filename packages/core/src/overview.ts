@@ -271,6 +271,10 @@ export async function listConnections(db: Tx, ctx: AuthContext, organizationId?:
       lastSyncAt: schema.connection.lastSyncAt,
       lastError: schema.connection.lastError,
       createdAt: schema.connection.createdAt,
+      productId: schema.connection.productId,
+      lastSyncDurationMs: schema.connection.lastSyncDurationMs,
+      lastSyncAttemptAt: schema.connection.lastSyncAttemptAt,
+      state: schema.connection.state,
     })
     .from(schema.connection)
     .where(

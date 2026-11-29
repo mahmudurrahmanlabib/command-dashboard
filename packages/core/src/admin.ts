@@ -126,6 +126,10 @@ export type SafeConnectionConfig = {
   host?: string;
   endpoint?: string;
   hosting?: { provider?: string; region?: string };
+  /** The service's address (a self-hosted Uptime Kuma, Hermes, Plausible…), without any password. */
+  address?: string;
+  /** What it reads: a site, a GitHub account. */
+  scope?: string;
 };
 
 /** Keep only known non-secret connection settings. Anything else in `config` is dropped. */
@@ -145,6 +149,10 @@ function safeConnectionConfig(config: Record<string, unknown> | null): SafeConne
     const hosting = { provider: str(h.provider), region: str(h.region) };
     if (hosting.provider || hosting.region) out.hosting = hosting;
   }
+  const address = safeHost(c.baseUrl) ?? safeHost(c.url) ?? safeHost(c.apiUrl);
+  if (address) out.address = address;
+  const scope = str(c.siteId) ?? str(c.owner);
+  if (scope) out.scope = scope;
   return out;
 }
 

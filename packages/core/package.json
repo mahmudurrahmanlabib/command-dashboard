@@ -10,7 +10,8 @@
     "./layout": "./src/layout.ts",
     "./widgets": "./src/widgets.ts",
     "./operations": "./src/changesets/operations.ts",
-    "./media-path": "./src/media-path.ts"
+    "./media-path": "./src/media-path.ts",
+    "./tz": "./src/tz.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

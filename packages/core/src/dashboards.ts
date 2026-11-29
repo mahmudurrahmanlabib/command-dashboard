@@ -6,10 +6,10 @@ import { getResourcesByIds, listProducts, searchResources, type ResourceRow } fr
 import { CommandError, notFound } from "./errors";
 import { getDomainExpiry, getHosting, getIssues, getUptime, type DomainExpiry, type Hosting, type Issues, type Uptime } from "./health";
 import { getActivityFeed } from "./activity";
-import { getAiOverview } from "./ai";
+import { getAiOverview, type AiOverview } from "./ai";
 import { deriveKpis, FINANCIAL_KEYS, GROWTH_KEYS } from "./business";
-import { getMeetingAnalytics, getUnifiedEvents } from "./calendar";
-import { listIntegrations } from "./integrations";
+import { getMeetingAnalytics, getUnifiedEvents, type MeetingAnalytics, type UnifiedEvent } from "./calendar";
+import { listIntegrations, type IntegrationView } from "./integrations";
 import { getMetricKpis, metricDefinition } from "./metrics";
 import { isValidTimeZone } from "./tz";
 import { EMPTY_LAYOUT, layoutReferences, normalizeLayout, parseStoredLayout, type Layout, type LayoutInput } from "./layout";
@@ -48,8 +48,62 @@ export type WidgetData = {
 /** Why a metric widget has no number: nothing reports it, or the viewer may not see financial data. */
 export type MetricWidgetData = { kpi: import("./metrics").Kpi | null; reason: "not_connected" | "restricted" | null };
 
+/** What a shared copy of a meeting keeps: when, what it's called, which calendar. */
+export function redactEventForShare(e: UnifiedEvent): UnifiedEvent {
+  return {
+    ...e,
+    description: null,
+    location: null,
+    htmlUrl: null,
+    meetingUrl: null,
+    organizerEmail: null,
+    organizerName: null,
+    attendees: [],
+    sources: e.sources.map((s) => ({ ...s, htmlUrl: null, connectionName: "" })),
+    canEdit: false,
+  };
+}
+
+/**
+ * A share link sees less than a member: meetings without links, places, notes
+ * or attendees; integrations and AI providers without raw errors, accounts or
+ * internal addresses.
+ */
+function redactForShare(layout: Layout, data: WidgetData) {
+  for (const w of layout.widgets) {
+    const x = data.extra[w.id];
+    if (x === undefined) continue;
+    switch (w.type) {
+      case "calendar-agenda": {
+        const v = x as { events: UnifiedEvent[] };
+        v.events = v.events.map(redactEventForShare);
+        break;
+      }
+      case "meeting-stats": {
+        const a = x as MeetingAnalytics;
+        a.today.agenda = a.today.agenda.map(redactEventForShare);
+        a.today.next = a.today.next ? redactEventForShare(a.today.next) : null;
+        a.conflicts = a.conflicts.map((c) => ({ a: redactEventForShare(c.a), b: redactEventForShare(c.b) }));
+        break;
+      }
+      case "integration-health":
+        data.extra[w.id] = (x as IntegrationView[]).map((i) => ({ ...i, lastError: i.lastError ? "Sync is failing" : null, manageable: false }));
+        break;
+      case "ai-usage":
+      case "ai-providers": {
+        const o = x as AiOverview;
+        o.providers = o.providers.map((p) => ({ ...p, lastError: p.lastError ? "Checks are failing" : null, account: null }));
+        o.agents = o.agents.map((a) => ({ ...a, url: null }));
+        break;
+      }
+    }
+  }
+}
+
 /** A dashboard plus everything its widgets need to render, filtered by what the viewer can see. */
 export async function getDashboard(db: Tx, ctx: AuthContext, id: string, opts: { timeZone?: string; days?: number } = {}) {
+  // A share link opens its own dashboard and no other.
+  if (ctx.principal.share && ctx.principal.share.dashboardId !== id) throw notFound("Dashboard");
   const [row] = await db.select().from(schema.dashboard).where(eq(schema.dashboard.id, id));
   if (!row || !ctx.can("dashboard:read", row.organizationId)) throw notFound("Dashboard");
   const layout = parseStoredLayout(row.layout);
@@ -163,6 +217,8 @@ export async function getDashboard(db: Tx, ctx: AuthContext, id: string, opts: {
       }
     });
   }
+
+  if (ctx.principal.share) redactForShare(layout, data);
 
   return {
     dashboard: {

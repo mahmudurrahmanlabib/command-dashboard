@@ -10,6 +10,7 @@ export * from "./resource-details";
 export * from "./catalog";
 export * from "./resource-admin";
 export * from "./dashboards";
+export * from "./dashboard-shares";
 export * from "./crypto";
 export * from "./util";
 export * from "./changesets/operations";
