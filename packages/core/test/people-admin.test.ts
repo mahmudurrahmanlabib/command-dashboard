@@ -181,13 +181,13 @@ describe("organizations and members", () => {
 describe("connections", () => {
   it("adds one with write-only credentials, and command.yaml doesn't disable it", async () => {
     const owner = await ctxFor(root);
-    const { id } = await createConnection(db, owner, { provider: "docker", name: "Pa Docker", organizationId: team, endpoint: "tcp://10.0.0.9:2376", credentials: { tlsCert: "CERT", tlsKey: "KEY" } });
+    const { id } = await createConnection(db, owner, { provider: "docker", name: "Pa Docker", organizationId: team, config: { endpoint: "tcp://10.0.0.9:2376" }, credentials: { tlsCert: "CERT", tlsKey: "KEY" } });
     const owner2 = await ctxFor(root);
     const view = await getConnectionForEdit(db, owner2, id);
     expect(view.credentialFields.sort()).toEqual(["tlsCert", "tlsKey"]);
     expect(JSON.stringify(view)).not.toContain("CERT");
 
-    await updateConnection(db, owner2, id, { provider: "docker", name: "Pa Docker 2", organizationId: team, endpoint: view.endpoint, credentials: { tlsKey: "", tlsCa: "CA" } });
+    await updateConnection(db, owner2, id, { provider: "docker", name: "Pa Docker 2", organizationId: team, config: { endpoint: view.config.endpoint }, credentials: { tlsKey: "", tlsCa: "CA" } });
     const [row] = await db.select().from(schema.connection).where(eq(schema.connection.id, id));
     expect(JSON.parse(decryptSecret(row!.credentialCiphertext!, row!.credentialKeyVersion!, id))).toEqual({ tlsCert: "CERT", tlsKey: "KEY", tlsCa: "CA" });
     expect(row!.config).toEqual({ endpoint: "tcp://10.0.0.9:2376" });
@@ -198,7 +198,7 @@ describe("connections", () => {
 
   it("only removes one with no unassigned resources, and is closed to viewers", async () => {
     const owner = await ctxFor(root);
-    const { id } = await createConnection(db, owner, { provider: "cloudflare", name: "Pa CF 2", organizationId: team, accountIds: ["acc"] });
+    const { id } = await createConnection(db, owner, { provider: "cloudflare", name: "Pa CF 2", organizationId: team, config: { accountIds: "acc" }, credentials: { apiToken: "test-token-not-real-000000" } });
     await db.insert(schema.resource).values({ id: newId("resource"), connectionId: id, externalId: "z1", type: "domain", displayName: "pa.test", source: "connector", createdVia: "system" });
     const fresh = await ctxFor(root);
     await expect(deleteConnection(db, fresh, id)).rejects.toThrow(/unassigned/);

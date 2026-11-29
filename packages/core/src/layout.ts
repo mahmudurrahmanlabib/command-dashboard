@@ -38,10 +38,19 @@ const widgetInput = z.object({
   position: position.optional(),
 });
 
+/** Per-dashboard settings: how often an open dashboard refreshes itself (0 = never). */
+const settingsInput = z
+  .object({
+    refreshSeconds: z.union([z.literal(0), z.literal(30), z.literal(60), z.literal(300), z.literal(900)]).default(0),
+  })
+  .strict();
+export type LayoutSettings = z.infer<typeof settingsInput>;
+
 export const layoutInputSchema = z.object({
   schemaVersion: z.literal(1).default(1),
   sections: z.array(sectionInput).max(MAX_SECTIONS),
   widgets: z.array(widgetInput).max(MAX_WIDGETS),
+  settings: settingsInput.optional(),
 });
 export type LayoutInput = z.input<typeof layoutInputSchema>;
 
@@ -55,7 +64,7 @@ export type Widget = {
   config: Record<string, unknown>;
   position: Position;
 };
-export type Layout = { schemaVersion: 1; sections: Section[]; widgets: Widget[] };
+export type Layout = { schemaVersion: 1; sections: Section[]; widgets: Widget[]; settings?: LayoutSettings };
 
 export const EMPTY_LAYOUT: Layout = { schemaVersion: 1, sections: [], widgets: [] };
 
@@ -137,7 +146,8 @@ export function normalizeLayout(input: unknown): { layout?: Layout; issues: Layo
   });
 
   if (issues.length) return { issues };
-  return { layout: { schemaVersion: 1, sections, widgets: autoPlace(sections, widgets) }, issues };
+  const settings = parsed.data.settings && parsed.data.settings.refreshSeconds ? { settings: parsed.data.settings } : {};
+  return { layout: { schemaVersion: 1, sections, widgets: autoPlace(sections, widgets), ...settings }, issues };
 }
 
 /** Put unplaced widgets (x = -1) on new rows at the bottom of their section, left to right. */
@@ -191,6 +201,7 @@ export function toLayoutInput(layout: Layout): LayoutInput {
       config: w.config,
       position: w.position,
     })),
+    ...(layout.settings ? { settings: layout.settings } : {}),
   };
 }
 

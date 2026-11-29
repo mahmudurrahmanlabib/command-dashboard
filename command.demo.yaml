@@ -32,14 +32,18 @@ organizations:
     name: BDTExchange
     members: { demo-admin: owner }
 
+# Demo connections hold seeded data and no credentials, so they're switched off:
+# the scheduler leaves them alone instead of recording "missing credentials".
 connections:
   - id: demo-cloudflare
     provider: cloudflare
     name: Shared Cloudflare (demo)
+    enabled: false
     config: { note: demo data, no credentials }
   - id: demo-docker
     provider: docker
     name: Docker on demo-host-1 (demo)
+    enabled: false
     config:
       host: demo-host-1
       note: demo data, no credentials

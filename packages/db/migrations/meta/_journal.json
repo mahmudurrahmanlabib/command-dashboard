@@ -50,6 +50,13 @@
       "when": 1795250437980,
       "tag": "0006_lean_gladiator",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795971531455,
+      "tag": "0007_flippant_stature",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (Phase 0)
 - **Date:** 2026-11-05
+- **Amended by:** ADR-0013 (2026-11-29): connectors now come from a registry of definitions with a runtime that applies resources, health, metrics, activity, calendars and models independently, a scheduler, and a safe fetcher. The rules and "connectors report facts, never ownership" principles below are unchanged.
 
 ## Context
 

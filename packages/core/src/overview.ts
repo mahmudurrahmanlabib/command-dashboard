@@ -37,7 +37,8 @@ export type NavSummary = {
   pending: PendingProposal[];
 };
 
-function visibleConnectionCondition(ctx: AuthContext) {
+/** Connections this viewer can see: their organizations' (connection:read) and the ones they manage. */
+export function visibleConnectionCondition(ctx: AuthContext) {
   const orgIds = ctx.orgIdsWith("connection:read");
   const managed = ctx.connectionIdsForUnassigned();
   const conditions = [];
@@ -270,6 +271,10 @@ export async function listConnections(db: Tx, ctx: AuthContext, organizationId?:
       lastSyncAt: schema.connection.lastSyncAt,
       lastError: schema.connection.lastError,
       createdAt: schema.connection.createdAt,
+      productId: schema.connection.productId,
+      lastSyncDurationMs: schema.connection.lastSyncDurationMs,
+      lastSyncAttemptAt: schema.connection.lastSyncAttemptAt,
+      state: schema.connection.state,
     })
     .from(schema.connection)
     .where(

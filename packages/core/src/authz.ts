@@ -22,7 +22,17 @@ export type Permission =
   | "connection:read"
   | "connection:manage"
   | "member:manage"
-  | "changeset:review";
+  | "changeset:review"
+  /** Revenue, MRR, costs and payments. Not for members and viewers, and never for AI clients. */
+  | "finance:read"
+  /** Enter metric values by hand (manual metrics). */
+  | "metrics:write"
+  /** See the organization's connected calendars and their events. */
+  | "calendar:read"
+  /** Create, change and cancel events, and tag them with a business or product. */
+  | "calendar:write"
+  /** Create read-only share links and embeds for dashboards. */
+  | "dashboard:share";
 
 const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
   owner: new Set<Permission>([
@@ -36,6 +46,11 @@ const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
     "connection:manage",
     "member:manage",
     "changeset:review",
+    "finance:read",
+    "metrics:write",
+    "calendar:read",
+    "calendar:write",
+    "dashboard:share",
   ]),
   admin: new Set<Permission>([
     "org:read",
@@ -48,6 +63,11 @@ const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
     "connection:manage",
     "member:manage",
     "changeset:review",
+    "finance:read",
+    "metrics:write",
+    "calendar:read",
+    "calendar:write",
+    "dashboard:share",
   ]),
   editor: new Set<Permission>([
     "org:read",
@@ -57,9 +77,13 @@ const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
     "resource:organize",
     "connection:read",
     "changeset:review",
+    "finance:read",
+    "metrics:write",
+    "calendar:read",
+    "calendar:write",
   ]),
-  member: new Set<Permission>(["org:read", "dashboard:read", "resource:read"]),
-  viewer: new Set<Permission>(["org:read", "dashboard:read", "resource:read"]),
+  member: new Set<Permission>(["org:read", "dashboard:read", "resource:read", "calendar:read"]),
+  viewer: new Set<Permission>(["org:read", "dashboard:read", "resource:read", "calendar:read"]),
 };
 
 /** The scope an AI token needs for each permission. Permissions with no entry can't be used over MCP at all. */
@@ -71,7 +95,8 @@ const PERMISSION_SCOPE: Partial<Record<Permission, McpScope>> = {
   "resource:organize": "resource:organize",
   "connection:read": "integration:metadata:read",
   // org:update, connection:manage, member:manage and changeset:review are never available
-  // to AI clients. Approving a change set is human-only by design.
+  // to AI clients. Approving a change set is human-only by design. Neither are financial
+  // data, calendars or share links (finance:*, metrics:write, calendar:*, dashboard:share).
 };
 
 const WRITE_PERMISSIONS = new Set<Permission>(["dashboard:write", "resource:organize"]);
@@ -84,6 +109,11 @@ export type Principal = {
   /** undefined = a first-party session with the user's full role permissions. */
   scopes?: ReadonlySet<string>;
   isInstanceAdmin: boolean;
+  /**
+   * Set only for someone opening a dashboard share link: no user, read-only, one
+   * organization, one dashboard. See AuthContext.forShare.
+   */
+  share?: { id: string; dashboardId: string };
 };
 
 type Membership = { organizationId: string; role: OrgRole; aiAccess: "off" | "read" | "read_write" };
@@ -97,7 +127,26 @@ export class AuthContext {
     public readonly principal: Principal,
     private readonly memberships: Map<string, Membership>,
     private readonly managedConnectionIds: Set<string>,
+    /** A share link's fixed permissions, instead of a role's. */
+    private readonly shareAllows?: ReadonlySet<Permission>,
   ) {}
+
+  /**
+   * The context behind a dashboard share link (anyone holding the link). It can
+   * read one organization's dashboard data and nothing else: no writes, no
+   * connection settings, no Unassigned resources, financial data only when the
+   * link was created with it. Built by core only (see dashboard-shares.ts).
+   */
+  static forShare(share: { id: string; dashboardId: string; organizationId: string; includeFinancial: boolean }): AuthContext {
+    const allows = new Set<Permission>(["org:read", "dashboard:read", "resource:read", "connection:read", "calendar:read"]);
+    if (share.includeFinancial) allows.add("finance:read");
+    return new AuthContext(
+      { userId: `share:${share.id}`, via: "ui", isInstanceAdmin: false, share: { id: share.id, dashboardId: share.dashboardId } },
+      new Map([[share.organizationId, { organizationId: share.organizationId, role: "viewer", aiAccess: "off" }]]),
+      new Set(),
+      allows,
+    );
+  }
 
   static async load(db: Tx, principal: Principal): Promise<AuthContext> {
     const rows = await db
@@ -147,6 +196,7 @@ export class AuthContext {
   can(permission: Permission, organizationId: string): boolean {
     const membership = this.memberships.get(organizationId);
     if (!membership) return false;
+    if (this.shareAllows) return this.shareAllows.has(permission);
     if (!ROLE_PERMISSIONS[membership.role].has(permission)) return false;
     return this.scopeAllows(permission) && this.aiAccessAllows(permission, membership);
   }

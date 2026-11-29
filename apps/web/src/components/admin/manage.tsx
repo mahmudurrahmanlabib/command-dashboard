@@ -6,23 +6,19 @@
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { BanIcon, KeyRoundIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, PowerIcon, RotateCcwIcon, Trash2Icon, UserPlusIcon, XIcon } from "lucide-react";
+import { BanIcon, KeyRoundIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, RotateCcwIcon, Trash2Icon, UserPlusIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   addMemberAction,
   changePasswordAction,
-  createConnectionAction,
   createOrganizationAction,
   createPersonAction,
-  deleteConnectionAction,
   removeMemberAction,
   returnOrganizationToConfigAction,
   returnPersonToConfigAction,
-  setConnectionEnabledAction,
   setMemberRoleAction,
   setPersonBlockedAction,
   setPersonPasswordAction,
-  updateConnectionAction,
   updateOrganizationAction,
   updatePersonAction,
   updateProfileAction,
@@ -398,164 +394,5 @@ export function AddMemberButton({ orgId, orgName, people, viewerIsOwner }: { org
         </form>
       </Frame>
     </Dialog>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Connections                                                                */
-/* -------------------------------------------------------------------------- */
-
-export type ConnectionOwner = { id: string | null; name: string };
-export type ConnectionEdit = {
-  id: string;
-  provider: "cloudflare" | "docker";
-  name: string;
-  organizationId: string | null;
-  accountIds: string[];
-  endpoint: string;
-  hostingProvider: string;
-  hostingRegion: string;
-  credentialFields: string[];
-  enabled: boolean;
-  fromConfig: boolean;
-};
-
-const CREDENTIALS: Record<ConnectionEdit["provider"], { key: string; label: string; multiline?: boolean }[]> = {
-  cloudflare: [{ key: "apiToken", label: "API token" }],
-  docker: [
-    { key: "tlsCa", label: "TLS CA certificate", multiline: true },
-    { key: "tlsCert", label: "TLS client certificate", multiline: true },
-    { key: "tlsKey", label: "TLS client key", multiline: true },
-  ],
-};
-
-function ConnectionForm({ initial, owners, pending, label, busy, onSubmit }: {
-  initial?: ConnectionEdit;
-  owners: ConnectionOwner[];
-  pending: boolean;
-  label: string;
-  busy: string;
-  onSubmit: (v: Parameters<typeof createConnectionAction>[0]) => void;
-}) {
-  const [provider, setProvider] = useState<ConnectionEdit["provider"]>(initial?.provider ?? "cloudflare");
-  return (
-    <form
-     
-      className="flex flex-col gap-4"
-      action={(fd) =>
-        onSubmit({
-          provider,
-          name: str(fd, "name"),
-          organizationId: str(fd, "owner") || null,
-          accountIds: str(fd, "accountIds").split(/[\s,]+/).filter(Boolean),
-          endpoint: str(fd, "endpoint"),
-          hostingProvider: str(fd, "hostingProvider"),
-          hostingRegion: str(fd, "hostingRegion"),
-          credentials: Object.fromEntries(CREDENTIALS[provider].map((c) => [c.key, String(fd.get(`cred-${c.key}`) ?? "")])),
-        })
-      }
-    >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="cn-provider" label="Provider">
-          <select id="cn-provider" className="inp" value={provider} disabled={Boolean(initial)} onChange={(e) => setProvider(e.target.value as ConnectionEdit["provider"])}>
-            <option value="cloudflare">Cloudflare</option>
-            <option value="docker">Docker</option>
-          </select>
-        </Field>
-        <Field id="cn-owner" label="Owner">
-          <select id="cn-owner" name="owner" className="inp" defaultValue={initial ? initial.organizationId ?? "" : owners[0]?.id ?? ""}>
-            {owners.map((o) => <option key={o.id ?? "shared"} value={o.id ?? ""}>{o.name}</option>)}
-          </select>
-        </Field>
-      </div>
-      <Field id="cn-name" label="Name"><input id="cn-name" name="name" className="inp" required maxLength={120} defaultValue={initial?.name} placeholder={provider === "cloudflare" ? "Cloudflare (all zones)" : "Docker on hetzner-1"} autoFocus /></Field>
-      {provider === "cloudflare" ? (
-        <Field id="cn-acc" label="Account ids (optional)"><input id="cn-acc" name="accountIds" className="inp mono" defaultValue={initial?.accountIds.join(", ")} placeholder="Separate with commas" /></Field>
-      ) : (
-        <>
-          <Field id="cn-ep" label="Endpoint"><input id="cn-ep" name="endpoint" className="inp mono" defaultValue={initial?.endpoint} placeholder="tcp://10.0.0.5:2376" /></Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="cn-hp" label="Hosted at (optional)"><input id="cn-hp" name="hostingProvider" className="inp" defaultValue={initial?.hostingProvider} placeholder="Hetzner" /></Field>
-            <Field id="cn-hr" label="Region (optional)"><input id="cn-hr" name="hostingRegion" className="inp" defaultValue={initial?.hostingRegion} placeholder="fsn1" /></Field>
-          </div>
-        </>
-      )}
-      <p className="disp m-0 mt-1 text-[11px] tracking-[0.12em] uppercase" style={{ color: "var(--faint)" }}>Credentials</p>
-      {CREDENTIALS[provider].map((c) => {
-        const set = initial?.credentialFields.includes(c.key);
-        const placeholder = set ? "Saved. Leave empty to keep it" : "";
-        return (
-          <Field key={c.key} id={`cn-${c.key}`} label={c.label}>
-            {c.multiline ? (
-              <textarea id={`cn-${c.key}`} name={`cred-${c.key}`} rows={3} className="inp mono" style={{ height: "auto", padding: "10px 14px", fontSize: 12 }} placeholder={placeholder || "-----BEGIN …"} autoComplete="off" spellCheck={false} />
-            ) : (
-              <input id={`cn-${c.key}`} name={`cred-${c.key}`} type="password" className="inp mono" placeholder={placeholder} autoComplete="off" />
-            )}
-          </Field>
-        );
-      })}
-      <p className="m-0" style={{ color: "var(--faint)", fontSize: 12.5 }}>Encrypted at rest and never shown again, here or to your AI.</p>
-      <Actions pending={pending} label={label} busy={busy} />
-    </form>
-  );
-}
-
-export function AddConnectionButton({ owners }: { owners: ConnectionOwner[] }) {
-  const [open, setOpen] = useState(false);
-  const { pending, run } = useRun();
-  if (!owners.length) return null;
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <button type="button" className="pill" onClick={() => setOpen(true)}><PlusIcon aria-hidden="true" />Add connection</button>
-      <Frame title="Add a connection" description="A provider account Command syncs resources from. New resources arrive in Unassigned, where rules and you place them.">
-        <ConnectionForm owners={owners} pending={pending} label="Add connection" busy="Adding…" onSubmit={(v) => run(() => createConnectionAction(v), () => { setOpen(false); toast.success("Connection added"); })} />
-      </Frame>
-    </Dialog>
-  );
-}
-
-/** Edit, turn off or on, and remove, for people who manage the connection. */
-export function ConnectionMenu({ connection, owners }: { connection: ConnectionEdit; owners: ConnectionOwner[] }) {
-  const [dialog, setDialog] = useState<null | "edit" | "remove">(null);
-  const { pending, run } = useRun();
-  const close = (next: boolean) => !next && setDialog(null);
-  // The current owner is always a choice, even if the viewer couldn't pick it for a new one.
-  const choices = owners.some((o) => o.id === connection.organizationId) ? owners : [{ id: connection.organizationId, name: "Current owner" }, ...owners];
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button type="button" className="cbtn" style={{ width: 36, height: 36 }} aria-label={`Manage ${connection.name}`}><MoreHorizontalIcon className="i" aria-hidden="true" /></button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56 rounded-2xl p-2">
-          <DropdownMenuItem onSelect={() => setDialog("edit")}><PencilIcon />Edit</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => run(() => setConnectionEnabledAction(connection.id, !connection.enabled), () => toast.success(connection.enabled ? "Turned off" : "Turned on"))}>
-            <PowerIcon />{connection.enabled ? "Turn off" : "Turn on"}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => setDialog("remove")}><Trash2Icon />Remove…</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <Dialog open={dialog === "edit"} onOpenChange={close}>
-        <Frame title={`Edit ${connection.name}`} description="Leave a credential empty to keep the saved one.">
-          <ConnectionForm initial={connection} owners={choices} pending={pending} label="Save" busy="Saving…" onSubmit={(v) => run(() => updateConnectionAction(connection.id, v), () => { setDialog(null); toast.success("Saved"); })} />
-        </Frame>
-      </Dialog>
-
-      <Dialog open={dialog === "remove"} onOpenChange={close}>
-        <Frame
-          title={`Remove ${connection.name}?`}
-          description={`Resources already in an organization stay there. It must have no unassigned resources left.${connection.fromConfig ? " It’s still in command.yaml, so remove it there too or it comes back on the next apply." : ""}`}
-        >
-          <div className="flex flex-wrap justify-end gap-2">
-            <DialogClose className="pill" type="button">Cancel</DialogClose>
-            <button type="button" className="pill solid" disabled={pending} onClick={() => run(() => deleteConnectionAction(connection.id), () => { setDialog(null); toast.success("Connection removed"); })}>
-              {pending ? "Removing…" : "Remove"}
-            </button>
-          </div>
-        </Frame>
-      </Dialog>
-    </>
   );
 }

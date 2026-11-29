@@ -19,6 +19,7 @@ import { and, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { newId, schema, type Database, type Tx } from "@command/db";
 import { ORG_ROLES, type OrgRole } from "./authz";
 import { recordAudit } from "./audit";
+import { getConnector, knownProviders } from "./connector-registry";
 import { encryptSecret } from "./crypto";
 import { ensureDefaultWorkspace } from "./orgs";
 
@@ -59,7 +60,8 @@ const connectionSchema = z
   .object({
     /** Stable key. Renaming it creates a new connection. */
     id: z.string().regex(SLUG, "Lowercase letters, digits and dashes"),
-    provider: z.enum(["cloudflare", "docker"]),
+    /** A connector id: cloudflare, docker, stripe, calcom, hermes, … (see the Connections page). */
+    provider: z.string().regex(/^[a-z0-9-]{2,40}$/, "A connector id like cloudflare or uptime-kuma"),
     name: z.string().trim().min(1).max(120),
     /** Owning organization's slug. Leave it out for a shared account whose resources can go to any organization. */
     organization: z.string().regex(SLUG).optional(),
@@ -97,6 +99,9 @@ export const commandConfigSchema = z
     const slugs = new Set(c.organizations.map((o) => o.slug));
     c.connections.forEach((x, i) => {
       if (x.organization && !slugs.has(x.organization)) ctx.addIssue({ code: "custom", path: ["connections", i, "organization"], message: `No organization "${x.organization}"` });
+      const def = getConnector(x.provider);
+      if (!def) ctx.addIssue({ code: "custom", path: ["connections", i, "provider"], message: `Unknown provider "${x.provider}". Known: ${knownProviders().join(", ")}` });
+      else if (def.auth.kind === "oauth2") ctx.addIssue({ code: "custom", path: ["connections", i, "provider"], message: `${def.displayName} signs in with OAuth. Connect it on the Connections page instead` });
     });
   });
 
@@ -430,6 +435,7 @@ export async function syncCommandConfig(db: Database, config: CommandConfig, pas
         result.connections.updated++;
       }
     }
+    result.warnings.push(...checkConnectionConfigs(config));
     const declared = config.connections.map((c) => c.id);
     const disabled = await tx
       .update(schema.connection)
@@ -455,6 +461,30 @@ export async function syncCommandConfig(db: Database, config: CommandConfig, pas
   });
 
   return result;
+}
+
+/**
+ * Connection settings and credentials that don't fit their connector's schema, one line each,
+ * naming the setting but never its value. The file still applies: one mistyped connection
+ * must not block a change to people or roles. Such a connection fails its syncs until fixed.
+ */
+export function checkConnectionConfigs(config: CommandConfig): string[] {
+  const out: string[] = [];
+  for (const c of config.connections) {
+    const def = getConnector(c.provider);
+    if (!def) continue;
+    const cfg = def.configSchema.safeParse(c.config);
+    if (!cfg.success) for (const i of cfg.error.issues.slice(0, 3)) out.push(`Connection settings: connections.${c.id}.config.${i.path.map(String).join(".")}: ${i.message}`);
+    const allowed = new Set(def.credentialFields.map((f) => f.key));
+    for (const k of Object.keys(c.credentials ?? {})) if (!allowed.has(k)) out.push(`Connection settings: connections.${c.id}.credentials.${k}: not a credential of ${def.displayName}`);
+    if (c.credentials) {
+      const sec = def.secretSchema.safeParse(c.credentials);
+      if (!sec.success) for (const i of sec.error.issues.slice(0, 3)) out.push(`Connection settings: connections.${c.id}.credentials${i.path.length ? `.${i.path.map(String).join(".")}` : ""}: ${i.message}`);
+    } else if (def.credentialFields.some((f) => f.required)) {
+      out.push(`Connection settings: connections.${c.id}: has no credentials, so it can't sync`);
+    }
+  }
+  return out;
 }
 
 async function syncMembers(

@@ -16,6 +16,7 @@ import { hostSubline } from "@/components/catalog/resource-facts";
 import { EntityLogo } from "@/components/logo";
 import { LogoButton } from "@/components/logo-editor";
 import { TYPE_LABEL, TypeIcon, hostOf, safeHref, typePlural } from "@/components/dashboard/resource-type";
+import { CONNECTED_TYPES, ConnectedWidget, WidgetError } from "@/components/dashboard/connected-widgets";
 import { cn } from "@/lib/utils";
 
 export type ProductResource = { id: string; name: string; type: string; status: "active" | "missing" };
@@ -32,6 +33,8 @@ export type DashboardExtras = {
   healthContext: Record<string, ResourceHealthContext>;
   /** Recently resolved incidents, per issues widget id. */
   resolved: Record<string, ResolvedIncident[]>;
+  /** Labels of metric keys, for metric widgets that have no data yet. */
+  metricLabels: Record<string, string>;
 };
 
 export const HEALTH_TYPES = new Set(["uptime", "issues", "domain-expiry", "hosting"]);
@@ -226,6 +229,9 @@ function HostsCard({ title, items }: { title: string; items: ResourceRow[] }) {
 
 export function WidgetView({ widget, data, extras, editing = false }: { widget: Widget; data: WidgetData; extras: DashboardExtras; editing?: boolean }) {
   const cfg = widget.config as Record<string, unknown>;
+  // A widget whose data failed to load says so; every other widget still renders.
+  if (data.errors?.[widget.id]) return <WidgetError message={data.errors[widget.id]!} />;
+  if (CONNECTED_TYPES.has(widget.type)) return <ConnectedWidget widget={widget} data={data} metricLabels={extras.metricLabels} />;
   switch (widget.type) {
     case "app-link": {
       const r = widget.resourceId ? data.resources[widget.resourceId] : undefined;
@@ -298,7 +304,7 @@ export function widgetTitle(widget: Widget, data: WidgetData): string | undefine
 
 /** How many things a section holds, for the orange count on its title (health-only sections have none). */
 export function sectionCount(widgets: Widget[]): number | undefined {
-  if (widgets.some((w) => HEALTH_TYPES.has(w.type))) return undefined;
+  if (widgets.some((w) => HEALTH_TYPES.has(w.type) || CONNECTED_TYPES.has(w.type))) return undefined;
   const n = widgets.filter((w) => w.type !== "clock" && w.type !== "markdown").length;
   return n || undefined;
 }

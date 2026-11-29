@@ -4,12 +4,11 @@ import {
   describeWidgetTypes,
   getDashboard,
   getDashboardEditor,
-  getIssues,
   getPendingByOrg,
   getRecentlyResolvedIncidents,
   getResourceHealthContext,
-  getUptime,
   listProducts,
+  METRICS,
   searchResources,
   type Issues,
   type ResolvedIncident,
@@ -25,6 +24,10 @@ import { TodayStrip } from "@/components/shell/today-strip";
 import { TopBar } from "@/components/shell/top-bar";
 import { iconSearchEnabled } from "@/lib/icon-search";
 import { getShellData } from "@/lib/shell-data";
+import { getViewerTimeZone } from "@/lib/viewer-tz";
+
+/** Widgets whose numbers follow the 7 / 30 / 90 days pills. */
+const RANGED = new Set(["uptime", "issues", "metric", "metric-chart", "business-kpis", "ai-usage"]);
 
 function delta(n: number, anyPending: boolean) {
   if (n > 0) return { badge: `+${n}`, tone: "hot" as const };
@@ -33,26 +36,17 @@ function delta(n: number, anyPending: boolean) {
 
 export default async function DashboardPage({ params, searchParams }: { params: Promise<{ dashboardId: string }>; searchParams: Promise<{ range?: string }> }) {
   const [{ dashboardId }, { range }] = await Promise.all([params, searchParams]);
-  const { ctx, db, session, orgs, summary } = await getShellData();
-  const d = await getDashboard(db, ctx, dashboardId).catch((e) => {
+  const [{ ctx, db, session, orgs, summary }, timeZone] = await Promise.all([getShellData(), getViewerTimeZone()]);
+  // The range pills re-read every ranged widget (uptime, issues, metrics, AI usage) for 7, 30 or 90 days.
+  const d = await getDashboard(db, ctx, dashboardId, { timeZone, days: range ? parseRange(range) : undefined }).catch((e) => {
     if (e instanceof CommandError && e.code === "not_found") notFound();
     throw e;
   });
   const orgId = d.dashboard.organizationId;
   const org = orgs.find((o) => o.id === orgId);
   const { layout, data } = d;
-
-  // The range pills re-read uptime and issues widgets for 7, 30 or 90 days.
-  const firstUptime = layout.widgets.find((w) => w.type === "uptime");
-  const days = range ? parseRange(range) : parseRange(String((firstUptime?.config as { days?: number } | undefined)?.days ?? 30));
-  if (range) {
-    for (const w of layout.widgets) {
-      const cfg = w.config as { productId?: string };
-      const scope = { organizationId: orgId, productId: cfg.productId };
-      if (w.type === "uptime") data.health[w.id] = await getUptime(db, ctx, scope, { days });
-      else if (w.type === "issues") data.health[w.id] = await getIssues(db, ctx, scope, { days });
-    }
-  }
+  const firstRanged = layout.widgets.find((w) => RANGED.has(w.type));
+  const days = range ? parseRange(range) : parseRange(String((firstRanged?.config as { days?: number } | undefined)?.days ?? 30));
 
   const issueWidgets = layout.widgets.filter((w) => w.type === "issues");
   const [products, resources, pendingAll, editor, resolvedLists] = await Promise.all([
@@ -100,6 +94,8 @@ export default async function DashboardPage({ params, searchParams }: { params: 
         widgetDefs={widgetDefs}
         orgResources={d.canEdit ? resources.items : []}
         products={products.map((p) => ({ id: p.id, name: p.name }))}
+        metrics={METRICS.map((m) => ({ key: m.key, label: m.label, unit: m.unit, category: m.category, sensitive: m.sensitive }))}
+        share={{ canShare: ctx.can("dashboard:share", orgId), canShareFinancial: ctx.can("finance:read", orgId) }}
         editedBy={editedBy}
         range={{ days, path: `/d/${dashboardId}` }}
         extras={{
@@ -111,6 +107,7 @@ export default async function DashboardPage({ params, searchParams }: { params: 
           proposed: pending?.resources ?? [],
           healthContext,
           resolved,
+          metricLabels: Object.fromEntries(METRICS.map((m) => [m.key, m.label])),
         }}
         stats={
           <>
