@@ -35,7 +35,30 @@ One file declares who can sign in, which organizations exist, who is in each one
 | `COMMAND_ENCRYPTION_KEY` | Encrypts provider credentials. **Back it up separately from the database.** Without it, stored credentials can't be recovered. |
 | `COMMAND_MCP_ENABLED` | `false` turns off the MCP endpoint and its OAuth discovery documents completely. |
 | `COMMAND_MCP_ALLOW_DYNAMIC_REGISTRATION` | Lets MCP clients register themselves (RFC 7591). Claude.ai and ChatGPT may need this. |
+| `COMMAND_SYNC_ENABLED` | `false` stops background syncing. **Sync now** on the Connections page still works. Default `true`. |
+| `COMMAND_SYNC_INTERVAL_MINUTES` | The shortest interval any connection syncs at (default 1). Each connector also has its own minimum. |
+| `COMMAND_ALLOW_PRIVATE_NETWORKS` | `false` keeps every connector on public hosts. Default `true`, so connectors for self-hosted services (Uptime Kuma, Prometheus, Hermes, Ollama, Proxmox, Pi-hole, CalDAV) can reach your LAN. Cloud metadata and link-local addresses are always blocked. |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Sign-in with Google for Google Calendar and Gmail. See below. |
+| `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_TENANT` | Sign-in with Microsoft for Outlook Calendar. Tenant defaults to `common`. |
+| `COMMAND_EMBED_ORIGINS` | Sites allowed to embed shared dashboards, as space-separated origins. Empty: none. Read at runtime. |
 | `POSTGRES_PASSWORD` | Compose only. The database password. |
+
+## Connecting services
+
+Integrations are added on the **Connections** page (owners and admins of an organization, or instance admins for shared ones) or declared in `command.yaml`. Every connector, what it needs and what it brings is listed in [integrations.md](integrations.md). Credentials are encrypted with `COMMAND_ENCRYPTION_KEY`, never shown again, and never sent to the browser or to AI clients.
+
+**Google Calendar and Gmail** need a Google OAuth client once per instance:
+1. In Google Cloud Console, create a project, enable the Google Calendar API (and the Gmail API for Gmail), and configure the OAuth consent screen. While the app is in "Testing", add the Google accounts that will connect.
+2. Create an OAuth client ID of type **Web application** with the authorized redirect URI `${COMMAND_PUBLIC_URL}/api/integrations/oauth/callback` (for example `https://command.example.com/api/integrations/oauth/callback`).
+3. Put the client id and secret in `.env` as `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`, then restart. Each person then connects their own Google accounts from Connections; several accounts per person work.
+
+**Outlook Calendar** needs a Microsoft Entra app registration: platform **Web**, the same redirect URI, delegated permissions `Calendars.ReadWrite`, `User.Read` and `offline_access`, and a client secret. Set `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET` and, for a single-tenant app, `MICROSOFT_OAUTH_TENANT`.
+
+Without these variables the Google and Microsoft cards say which variables are missing; everything else works. Cal.com, CalDAV (iCloud, Fastmail, Nextcloud and others) and ICS feeds need no instance setup.
+
+## Sharing dashboards
+
+Owners and admins can make read-only links to a dashboard (**Share** on the dashboard). Only a hash of each link is stored, links can expire and be revoked, and they stop working if the person who made them loses access. Financial data is left out unless the link includes it, and shared meetings never show links, places, notes or attendees. To embed a dashboard in another site, make a link with **Allow embedding** and list the site in `COMMAND_EMBED_ORIGINS` (for example `https://intranet.example.com`).
 
 ## Letting remote AI clients connect
 
@@ -56,7 +79,7 @@ Then go to **Connect your AI** in Command and paste the MCP URL into your client
 
 - **Database:** `docker compose exec db pg_dump -U command command > command-$(date +%F).sql`
 - **Restore:** `docker compose exec -T db psql -U command command < command-YYYY-MM-DD.sql`
-- Store `.env`, especially `COMMAND_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET`, in a password manager, not next to the dump.
+- Store `.env`, especially `COMMAND_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET`, in a password manager, not next to the dump. Without the encryption key, stored connection credentials (API keys, OAuth tokens) can't be decrypted and every integration must be connected again.
 - Back up `command.yaml` too (it's git-ignored by default because it can hold password hashes).
 
 ## Local development

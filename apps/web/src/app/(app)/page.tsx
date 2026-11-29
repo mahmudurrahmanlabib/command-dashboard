@@ -35,6 +35,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const laterToday = meetings.today.agenda.filter((e) => e.endsAt > nowIso);
   const attention = integrations.filter((i) => i.status === "failing" || i.status === "stale" || i.status === "no_connector");
   const syncing = integrations.filter((i) => i.status === "healthy").length;
+  const off = integrations.filter((i) => i.status === "off").length;
+  const waiting = integrations.filter((i) => i.status === "waiting").length;
   const context = await getResourceHealthContext(db, ctx, [
     ...uptime.resources.filter((r) => !r.lastOk).map((r) => r.id),
     ...issues.open.map((i) => i.resourceId),
@@ -109,7 +111,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <section aria-labelledby="attention-h" className="hc" style={{ gridColumn: "span 3" }}>
               <div className="flex items-center gap-2">
                 <h3 id="attention-h" className="disp m-0 flex-1" style={{ fontSize: 19, fontWeight: 500 }}>Integrations</h3>
-                {integrations.length > 0 && <Chip size="xs" tone={attention.length ? "bad" : "ok"}>{attention.length ? `${attention.length} need attention` : "All syncing"}</Chip>}
+                {attention.length > 0 ? (
+                  <Chip size="xs" tone="bad">{attention.length} need attention</Chip>
+                ) : syncing > 0 && syncing + off === integrations.length ? (
+                  <Chip size="xs" tone="ok">All syncing</Chip>
+                ) : null}
               </div>
               {attention.length > 0 ? (
                 <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
@@ -127,7 +133,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </ul>
               ) : (
                 <p className="m-0 text-[13px]" style={{ color: "var(--muted)" }}>
-                  {integrations.length ? `${plural(syncing, "integration")} syncing.` : "Nothing connected yet. Calendars, payments, analytics, AI providers and infrastructure all connect from one place."}
+                  {integrations.length
+                    ? [syncing ? `${plural(syncing, "integration")} syncing` : null, waiting ? `${waiting} waiting for a first sync` : null, off ? `${off} switched off` : null].filter(Boolean).join(", ") + "."
+                    : "Nothing connected yet. Calendars, payments, analytics, AI providers and infrastructure all connect from one place."}
                 </p>
               )}
               <Link className="lnk mt-auto inline-flex items-center gap-1.5 text-[13px]" href="/connections"><PlugIcon style={{ width: 14, height: 14 }} aria-hidden="true" />{integrations.length ? "Manage connections" : "Connect a service"}</Link>

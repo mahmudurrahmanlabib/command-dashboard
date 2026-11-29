@@ -26,6 +26,8 @@ WORKDIR /app
 RUN addgroup -S command && adduser -S command -G command
 COPY --from=build --chown=command:command /app/apps/web/.next/standalone ./
 COPY --from=build --chown=command:command /app/apps/web/.next/static ./apps/web/.next/static
+# Standalone output leaves out public/ (provider icons); copy it next to server.js.
+COPY --from=build --chown=command:command /app/apps/web/public ./apps/web/public
 COPY --from=migrator /migrator/node_modules ./migrator/node_modules
 COPY --from=build /app/packages/db/migrations ./migrator/migrations
 COPY docker/migrate.mjs ./migrator/migrate.mjs

@@ -2,9 +2,9 @@
 
 **Connect every account. Your AI organizes it. You see what's healthy.**
 
-Command is an open-source, self-hosted dashboard for everything you run across companies and ventures: applications, domains, servers, containers and repositories. Connect your accounts and your own AI assistant (Claude, ChatGPT, Claude Code, or any MCP client). The AI reads your catalog, proposes how to organize it, and writes rules that keep it organized. Nothing changes until you approve it in Command. Every dashboard shows health at a glance: domain expiry, uptime, concurrent issues and where things are hosted.
+Command is an open-source, self-hosted command center for everything you run across companies and ventures: businesses and their products, calendars, AI providers and agents, applications, domains, servers and containers. Connect your accounts and your own AI assistant (Claude, ChatGPT, Claude Code, or any MCP client). The AI reads your catalog, proposes how to organize it, and writes rules that keep it organized. Nothing changes until you approve it in Command.
 
-> **Status: Phase 0 (technical validation).** Not ready for production use yet. See [what's done](#phase-0-status).
+> **Status: Phase 1 in progress.** The integration layer, business metrics, unified calendar, AI center and dashboard sharing are built and tested against recorded provider responses, not yet against live accounts. See [status](#status).
 
 ## How it works
 
@@ -21,6 +21,10 @@ Command is an open-source, self-hosted dashboard for everything you run across c
 - **AI-native, permission-first.** AI clients sign in with OAuth as you, can only *propose* changes, and never see credentials. You approve each change set in Command, and every action is audited.
 - **Self-maintaining.** Classification rules match stable provider facts (account, host, labels), never names, and run on every sync.
 - **Health at a glance.** Days until each domain expires, uptime, how many issues are open at once, and where instances are hosted, per organization or product.
+- **Businesses.** Revenue, MRR, ARR, customers, churn, traffic and operational numbers per business and product, from Stripe, Plausible, GitHub and manual values. Only what sources report: *Not connected* is never shown as zero.
+- **One calendar.** Google, Outlook, Cal.com, CalDAV and ICS feeds, several accounts each, merged and deduplicated, with meeting insights in your time zone and event actions where providers allow them.
+- **AI center.** Anthropic, OpenAI, OpenAI-compatible servers, Ollama and Hermes agents: health, models, and usage and cost only where providers expose them.
+- **Dashboards.** One engine for every view: drag and drop, 20 widget types, refresh intervals, full screen, read-only share links and embeds.
 - **Internal by design.** People, organizations, roles and provider accounts live in one `command.yaml`. No sign-up, no invitations. Username and password sign-in with optional or required two-factor (TOTP).
 - **Self-hosted.** Docker Compose and PostgreSQL. No SaaS account and no telemetry.
 
@@ -33,7 +37,7 @@ pnpm command hash-password              # paste the hash into command.yaml (or u
 docker compose up -d                    # then open http://localhost:3000 and sign in
 ```
 
-See [docs/deploy.md](docs/deploy.md) for remote AI access (tunnel or reverse proxy), backups and local development.
+See [docs/deploy.md](docs/deploy.md) for integrations setup (Google and Microsoft sign-in), remote AI access (tunnel or reverse proxy), backups and local development, and [docs/integrations.md](docs/integrations.md) for every connector, what it needs and what it brings.
 
 ## Repository
 
@@ -43,25 +47,25 @@ See [docs/deploy.md](docs/deploy.md) for remote AI access (tunnel or reverse pro
 | `packages/core` | All domain logic and authorization, shared by the UI and MCP |
 | `packages/mcp` | MCP server (8 tools) and an end-to-end OAuth + MCP test client |
 | `packages/db` | Drizzle schema and migrations |
-| `docs/` | PRD changes [v1.1](docs/prd/v1.1-changes.md) and [v1.2](docs/prd/v1.2-changes.md), [ADRs](docs/adr), [threat model](docs/security/threat-model.md), [Homarr audit](docs/research/homarr-audit.md) |
+| `docs/` | PRD changes [v1.1](docs/prd/v1.1-changes.md) and [v1.2](docs/prd/v1.2-changes.md), [ADRs](docs/adr), [integrations](docs/integrations.md), [threat model](docs/security/threat-model.md), [Homarr audit](docs/research/homarr-audit.md) |
 | `command.example.yaml` | Annotated configuration: users, organizations, connections |
 
-## Phase 0 status
+## Status
 
-PRD exit condition: *a working dashboard component, plus a successful authenticated MCP read and write against a test instance.*
+**Built and tested** (146 tests, most against PostgreSQL, a production build, and a browser smoke test of the main journeys):
 
-- [x] `command.yaml`: users, organizations, five roles, AI access and provider accounts as code; no sign-up or invitations
-- [x] Username sign-in, TOTP two-factor (optional or required per user) with backup codes, session list and revoke
-- [x] Catalog: organizations, products, resources with provenance, Unassigned inbox, authorized search
-- [x] Dashboard editor: drag-and-drop and resize on a 12-column grid, sections, six widget types, templates, optimistic concurrency, version history
-- [x] MCP: OAuth 2.1 (DCR and CIMD, PKCE, resource-bound tokens), 8 tools, propose-only writes
-- [x] Change sets: validation, preview, human approval, re-validation on apply, conflict detection, idempotency, audit
-- [x] Classification rules and the connector sync engine (missing, not deleted; stable ids)
-- [x] Health: domain expiry, uptime, concurrent issues and hosting, as dashboard widgets and on the home page
-- [x] Integration tests (24) and an end-to-end OAuth + MCP script
-- [ ] Cloudflare and Docker connector implementations, and Command's own uptime checker (next: today only the demo seed fills the health charts)
-- [ ] REST API, passkeys/SSO, restore-version UI, command palette
-- [ ] Tested against Claude.ai and ChatGPT over a public URL (needs a tunnel; see docs/deploy.md)
+- [x] `command.yaml` and in-app management of people, organizations, memberships and connections; username sign-in with TOTP two-factor
+- [x] Catalog, Unassigned inbox, rules, change sets with human approval, MCP (OAuth 2.1, propose-only writes)
+- [x] Integration layer: connector registry (23 connectors), per-part sync with independent failure, background scheduler, Sync now, SSRF-safe fetching, encrypted write-only credentials, OAuth sign-in for Google and Microsoft ([ADR-0013](docs/adr/0013-integration-layer.md))
+- [x] Businesses: per-business and per-product KPIs, derived figures that say how they're computed, manual values, activity feed, financial data behind a permission ([ADR-0014](docs/adr/0014-business-metrics.md))
+- [x] Unified calendar: day, week, month, agenda and timeline views, filters by business and category, deduplication, conflicts, meeting insights, create/change/cancel where providers allow ([ADR-0015](docs/adr/0015-unified-calendar.md))
+- [x] AI center: providers, models, agents, usage and cost only where reported ([ADR-0016](docs/adr/0016-ai-command-center.md))
+- [x] Dashboards: 20 widget types, per-widget error isolation, refresh intervals, full screen, read-only share links and embeds ([ADR-0017](docs/adr/0017-dashboard-sharing.md))
+- [x] Docker image with migrations on start and a health check
+
+**Needs your credentials** before it shows data (nothing is faked in the meantime): every connector. Google Calendar, Gmail and Outlook also need a one-time OAuth client per instance (`GOOGLE_OAUTH_*`, `MICROSOFT_OAUTH_*`). Connectors are tested against recorded provider responses; please report anything a live account does differently.
+
+**Not built yet:** connectors for expenses, support tickets, CRM and ad platforms (use manual values meanwhile); REST API; passkeys and SSO; restore-version UI; command palette; an MCP-only exposure mode for tunnels; a separate sync worker.
 
 ## License
 

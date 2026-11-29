@@ -7,3 +7,5 @@
 apps/web/.env.local
 docs
 coverage
+# Mounted at runtime; it can hold password hashes, so keep it out of build layers.
+command.yaml
