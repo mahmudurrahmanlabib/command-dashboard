@@ -15,7 +15,7 @@
  *    manage it. Personal spaces never take members.
  *  - AI clients: none of it.
  */
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { newId, schema, type Database, type Tx } from "@command/db";
 import { ORG_ROLES, normalizeRole, roleHas, type AuthContext, type OrgRole } from "./authz";
@@ -178,6 +178,21 @@ export type PersonRow = {
   inCommand: { created: boolean; profile: boolean; access: boolean };
   isYou: boolean;
 };
+
+export type OwnSession = { id: string; token: string; userAgent: string | null; ipAddress: string | null; createdAt: Date; updatedAt: Date };
+
+/**
+ * The signed-in person's own unexpired sessions, for the Settings and Account
+ * pages. Better Auth's listSessions refuses sessions older than a day
+ * ("Session is not fresh"), which broke those pages once a sign-in aged.
+ */
+export async function listOwnSessions(db: Tx, ctx: AuthContext): Promise<OwnSession[]> {
+  const s = schema.session;
+  return db
+    .select({ id: s.id, token: s.token, userAgent: s.userAgent, ipAddress: s.ipAddress, createdAt: s.createdAt, updatedAt: s.updatedAt })
+    .from(s)
+    .where(and(eq(s.userId, ctx.principal.userId), gt(s.expiresAt, new Date())));
+}
 
 /**
  * Everyone on the instance. Instance admins see everyone with emails; people who

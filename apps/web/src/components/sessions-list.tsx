@@ -26,9 +26,9 @@ export function SessionsList({ currentSessionId, initial }: { currentSessionId: 
   const [busy, setBusy] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  const reload = async () => {
-    const res = await authClient.listSessions();
-    if (res.data) setSessions(res.data as SessionRow[]);
+  // Update the list locally: authClient.listSessions refuses sessions older than a day.
+  const drop = (keep: (s: SessionRow) => boolean) => {
+    setSessions((all) => all.filter(keep));
     router.refresh();
   };
 
@@ -71,7 +71,7 @@ export function SessionsList({ currentSessionId, initial }: { currentSessionId: 
                     setBusy(null);
                     if (res.error) return void toast.error(res.error.message ?? "Couldn’t sign it out");
                     toast.success(`Signed out ${device.label}`);
-                    void reload();
+                    drop((x) => x.id !== s.id);
                   }}
                 >
                   {busy === s.id ? "Signing out…" : "Sign out"}
@@ -98,7 +98,7 @@ export function SessionsList({ currentSessionId, initial }: { currentSessionId: 
                 const res = await authClient.revokeOtherSessions();
                 if (res.error) return void toast.error(res.error.message ?? "Couldn’t sign them out");
                 toast.success("Signed out everywhere else");
-                await reload();
+                drop((x) => x.id === currentSessionId);
               })
             }
           >
