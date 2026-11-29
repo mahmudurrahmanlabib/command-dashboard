@@ -113,8 +113,9 @@ describe("tenant isolation (AC-04, AC-07, AC-11)", () => {
   it("shows Unassigned resources only to people who manage the connection", async () => {
     const alice = await searchResources(db, await ctxFor(ui(ids.alice)), { unassigned: true });
     expect(alice.total).toBe(0);
-    const admin = await searchResources(db, await ctxFor(ui(ids.admin, true)), { unassigned: true });
-    expect(admin.total).toBe(3);
+    // Other test files add shared connections too; count only this file's own.
+    const admin = await searchResources(db, await ctxFor(ui(ids.admin, true)), { unassigned: true, limit: 200 });
+    expect(admin.items.filter((r) => r.connectionId === ids.conn)).toHaveLength(3);
   });
 
   it("over MCP, needs resource:organize to see Unassigned", async () => {

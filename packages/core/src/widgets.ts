@@ -17,6 +17,7 @@ export const RESOURCE_TYPES = [
   "url",
   "service",
   "custom",
+  "agent",
 ] as const;
 export type ResourceType = (typeof RESOURCE_TYPES)[number];
 
@@ -37,6 +38,13 @@ export type WidgetDefinition = {
 };
 
 const none = () => ({ productIds: [], resourceIds: [] });
+const productIdSchema = z.string().startsWith("prd_").optional();
+const windowDays = z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30);
+/** A metric registry key (core/metrics.ts) or a custom one: custom:sum:<slug> / custom:last:<slug>. */
+const metricKey = z
+  .string()
+  .max(80)
+  .regex(/^[a-z][a-z_]{1,40}$|^custom:(sum|last):[a-z0-9][a-z0-9_-]{0,58}$/, "A metric key such as mrr, revenue or custom:sum:signups");
 const productRef = (c: Record<string, unknown>) => ({ productIds: c.productId ? [c.productId as string] : [], resourceIds: [] });
 
 const definitions: WidgetDefinition[] = [
@@ -212,10 +220,125 @@ const definitions: WidgetDefinition[] = [
     minSize: { w: 3, h: 4 },
     maxSize: { w: 12, h: 10 },
   },
+  {
+    type: "metric",
+    title: "Metric",
+    description:
+      "One number with its change and a sparkline: MRR, revenue, customers, visitors, open tickets, unread email, AI cost, or a custom metric. From connected sources or values entered by hand, optionally for one product. Says 'not connected' when nothing reports it, never zero.",
+    resource: null,
+    config: z.object({ metric: metricKey, productId: productIdSchema, days: windowDays }).strict(),
+    referencedIds: productRef,
+    defaultSize: { w: 3, h: 3 },
+    minSize: { w: 2, h: 2 },
+    maxSize: { w: 6, h: 5 },
+  },
+  {
+    type: "metric-chart",
+    title: "Metric chart",
+    description: "One to four metrics over time as lines, e.g. revenue and expenses, or visitors and new customers. Optionally for one product.",
+    resource: null,
+    config: z.object({ metrics: z.array(metricKey).min(1).max(4), productId: productIdSchema, days: windowDays }).strict(),
+    referencedIds: productRef,
+    defaultSize: { w: 6, h: 5 },
+    minSize: { w: 4, h: 4 },
+    maxSize: { w: 12, h: 10 },
+  },
+  {
+    type: "business-kpis",
+    title: "Business KPIs",
+    description:
+      "The business at a glance: revenue, MRR, ARR, profit, customers, churn and visitors from connected sources, with changes. Financial numbers show only to people allowed to see them.",
+    resource: null,
+    config: z.object({ productId: productIdSchema, days: windowDays }).strict(),
+    referencedIds: productRef,
+    defaultSize: { w: 12, h: 3 },
+    minSize: { w: 6, h: 2 },
+    maxSize: { w: 12, h: 6 },
+  },
+  {
+    type: "activity-feed",
+    title: "Activity",
+    description:
+      "Recent events from connected systems: payments, new customers, deployments, releases, agent sessions, messages. Optionally only some kinds, or one product. Titles come from providers and show as text.",
+    resource: null,
+    config: z
+      .object({
+        productId: productIdSchema,
+        groups: z.array(z.enum(["money", "customers", "delivery", "agents", "communication", "operations"])).max(6).optional(),
+        limit: z.number().int().min(3).max(30).default(10),
+      })
+      .strict(),
+    referencedIds: productRef,
+    defaultSize: { w: 4, h: 6 },
+    minSize: { w: 3, h: 3 },
+    maxSize: { w: 12, h: 12 },
+  },
+  {
+    type: "calendar-agenda",
+    title: "Agenda",
+    description:
+      "Upcoming meetings and events from the unified calendar (Google, Outlook, Cal.com, CalDAV and feeds) about this organization or one product. On a personal dashboard, every calendar you connected.",
+    resource: null,
+    config: z.object({ days: z.union([z.literal(1), z.literal(3), z.literal(7), z.literal(14)]).default(7), productId: productIdSchema }).strict(),
+    referencedIds: productRef,
+    defaultSize: { w: 4, h: 6 },
+    minSize: { w: 3, h: 3 },
+    maxSize: { w: 12, h: 12 },
+  },
+  {
+    type: "meeting-stats",
+    title: "Meeting stats",
+    description: "Meetings today, this week and this month, scheduled hours, free time, conflicts, and which calendars they come from.",
+    resource: null,
+    config: z.object({ productId: productIdSchema }).strict(),
+    referencedIds: productRef,
+    defaultSize: { w: 6, h: 5 },
+    minSize: { w: 4, h: 3 },
+    maxSize: { w: 12, h: 8 },
+  },
+  {
+    type: "ai-usage",
+    title: "AI usage",
+    description:
+      "Tokens, requests and cost from connected AI providers over 7, 30 or 90 days, by provider and by model. Providers that don't report usage are named, not counted as zero.",
+    resource: null,
+    config: z.object({ days: windowDays }).strict(),
+    referencedIds: none,
+    defaultSize: { w: 6, h: 6 },
+    minSize: { w: 4, h: 4 },
+    maxSize: { w: 12, h: 10 },
+  },
+  {
+    type: "ai-providers",
+    title: "AI providers and agents",
+    description: "Connected AI providers, local model servers and agent runtimes (Hermes), with health, models and what the agents are doing.",
+    resource: null,
+    config: z.object({}).strict(),
+    referencedIds: none,
+    defaultSize: { w: 6, h: 5 },
+    minSize: { w: 4, h: 3 },
+    maxSize: { w: 12, h: 10 },
+  },
+  {
+    type: "integration-health",
+    title: "Integrations",
+    description: "Connected services and whether each is syncing, failing or stale. Optionally one category: calendars, business, analytics, AI, infrastructure, monitoring, development or communication.",
+    resource: null,
+    config: z
+      .object({ category: z.enum(["calendar", "business", "analytics", "ai", "infrastructure", "monitoring", "development", "communication"]).optional() })
+      .strict(),
+    referencedIds: none,
+    defaultSize: { w: 4, h: 5 },
+    minSize: { w: 3, h: 3 },
+    maxSize: { w: 12, h: 10 },
+  },
 ];
 
 /** Widget types whose data comes from the health read models (core/health). */
 export const HEALTH_WIDGET_TYPES = ["domain-expiry", "uptime", "issues", "hosting"] as const;
+
+/** Widget types whose data comes from connected services beyond the catalog (metrics, calendars, AI, activity). */
+export const CONNECTED_WIDGET_TYPES = ["metric", "metric-chart", "business-kpis", "activity-feed", "calendar-agenda", "meeting-stats", "ai-usage", "ai-providers", "integration-health"] as const;
 
 export const WIDGETS: ReadonlyMap<string, WidgetDefinition> = new Map(definitions.map((d) => [d.type, d]));
 export const WIDGET_TYPES = definitions.map((d) => d.type) as [string, ...string[]];

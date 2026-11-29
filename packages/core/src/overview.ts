@@ -37,7 +37,8 @@ export type NavSummary = {
   pending: PendingProposal[];
 };
 
-function visibleConnectionCondition(ctx: AuthContext) {
+/** Connections this viewer can see: their organizations' (connection:read) and the ones they manage. */
+export function visibleConnectionCondition(ctx: AuthContext) {
   const orgIds = ctx.orgIdsWith("connection:read");
   const managed = ctx.connectionIdsForUnassigned();
   const conditions = [];

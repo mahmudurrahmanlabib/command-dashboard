@@ -2,11 +2,13 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   customType,
+  doublePrecision,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -28,6 +30,8 @@ export const resourceType = pgEnum("resource_type", [
   "url",
   "service",
   "custom",
+  /** An AI agent instance (a Hermes agent, for example), discovered by an AI connector. */
+  "agent",
 ]);
 
 /** Where a resource's facts came from. Shown in the UI on every resource. */
@@ -52,7 +56,6 @@ export const changeSetStatus = pgEnum("change_set_status", [
   "failed",
 ]);
 
-export const connectionProvider = pgEnum("connection_provider", ["docker", "cloudflare"]);
 
 export const incidentSeverity = pgEnum("incident_severity", ["critical", "warning", "info"]);
 export const incidentStatus = pgEnum("incident_status", ["open", "resolved"]);
@@ -83,6 +86,11 @@ export const organizationSettings = pgTable("organization_settings", {
   detailsInUi: boolean("details_in_ui").notNull().default(false),
   /** Who is a member, and their roles. */
   membersInUi: boolean("members_in_ui").notNull().default(false),
+  /**
+   * The organization as a business: currency for financial metrics, website, stage, a short
+   * description. Edited in Command by owners and admins (core/business.ts). Empty = defaults.
+   */
+  business: jsonb("business").$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -151,7 +159,12 @@ export const connection = pgTable("connection", {
   id: text("id").primaryKey(),
   /** The connection's `id` in command.yaml. null for one added in Command. */
   configKey: text("config_key").unique(),
-  provider: connectionProvider("provider").notNull(),
+  /**
+   * The connector that syncs it ("cloudflare", "google-calendar", "stripe", …). Text, not an enum:
+   * the connector registry in core (connector-runtime.ts) is the source of truth, so adding an
+   * integration needs no migration.
+   */
+  provider: text("provider").notNull(),
   name: text("name").notNull(),
   /**
    * null = an instance-level connection that only instance admins manage. Its
@@ -169,8 +182,27 @@ export const connection = pgTable("connection", {
   enabled: boolean("enabled").notNull().default(true),
   /** Added or changed in Command (ADR-0012): command.yaml no longer changes or disables it. */
   managedInUi: boolean("managed_in_ui").notNull().default(false),
+  /**
+   * The product this connection's metrics and activity belong to (a Stripe account for one
+   * product, an analytics site). Must be in the owning organization. null = the organization.
+   */
+  productId: text("product_id").references(() => product.id, { onDelete: "set null" }),
+  /** Who added it in Command (OAuth connections are tied to the account that signed in). */
+  createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  /** Last successful sync. */
   lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+  /**
+   * Last attempt, successful or not. Claimed atomically before a sync runs, so two server
+   * processes never sync one connection at once and a failing one isn't retried every minute.
+   */
+  lastSyncAttemptAt: timestamp("last_sync_attempt_at", { withTimezone: true }),
+  lastSyncDurationMs: integer("last_sync_duration_ms"),
   lastError: text("last_error"),
+  /**
+   * What the connector reported about itself, never secrets: the account it reads, which
+   * capabilities are available ("usage needs an Admin key"), counts. Shown as text.
+   */
+  state: jsonb("state").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -443,4 +475,293 @@ export const auditEvent = pgTable(
     details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
   },
   (t) => [index("audit_org_at_idx").on(t.organizationId, t.at), index("audit_target_idx").on(t.targetType, t.targetId)],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Metrics: business, growth, operational and AI usage numbers over time       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One time series: a metric (core/metrics.ts registry key, or "custom:<slug>") for an
+ * organization or one of its products, from one source. A connector writes one series per
+ * metric and dimension (AI tokens per model); people enter manual series by hand.
+ * Never fabricated: a metric with no series is "not connected", not zero.
+ */
+export const metricSeries = pgTable(
+  "metric_series",
+  {
+    id: text("id").primaryKey(),
+    /** Stable identity for upserts: organization | product | source | key | dimension. */
+    seriesKey: text("series_key").notNull().unique(),
+    /** null only for a shared connection's series, visible to the people who manage it. */
+    organizationId: text("organization_id").references(() => organization.id, { onDelete: "cascade" }),
+    productId: text("product_id").references(() => product.id, { onDelete: "set null" }),
+    key: text("key").notNull(),
+    /** A breakdown within the metric ("claude-opus-5-5" for AI tokens). "" = the total. */
+    dimension: text("dimension").notNull().default(""),
+    /** Display name for custom metrics. Registry metrics use the registry's label. */
+    label: text("label"),
+    unit: text("unit").notNull(),
+    /** ISO 4217 for currency metrics. Amounts in different currencies are never added together. */
+    currency: text("currency"),
+    /** Financial: only people with finance:read see it. */
+    sensitive: boolean("sensitive").notNull().default(false),
+    source: text("source").notNull(),
+    connectionId: text("connection_id").references(() => connection.id, { onDelete: "set null" }),
+    createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("metric_series_org_key_idx").on(t.organizationId, t.key), index("metric_series_connection_idx").on(t.connectionId)],
+);
+
+/** One value per series per UTC day: a flow for that day (revenue) or the level that day (MRR). */
+export const metricPoint = pgTable(
+  "metric_point",
+  {
+    seriesId: text("series_id")
+      .notNull()
+      .references(() => metricSeries.id, { onDelete: "cascade" }),
+    /** UTC midnight of the day. */
+    day: timestamp("day", { withTimezone: true }).notNull(),
+    value: doublePrecision("value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.seriesId, t.day] })],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Activity: what happened in connected systems                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * A recent event from a connected system: a payment, a new customer, a deployment, a release,
+ * an agent session, a message. Titles and details are provider text: untrusted, shown as text.
+ * Items tied to a resource follow that resource's visibility; others their organization's.
+ */
+export const activityItem = pgTable(
+  "activity_item",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").references(() => organization.id, { onDelete: "cascade" }),
+    productId: text("product_id").references(() => product.id, { onDelete: "set null" }),
+    resourceId: text("resource_id").references(() => resource.id, { onDelete: "cascade" }),
+    connectionId: text("connection_id").references(() => connection.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(),
+    /** core/activity.ts ACTIVITY_KINDS: transaction, customer, deployment, release, agent_session, … */
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    detail: text("detail"),
+    url: text("url"),
+    actor: text("actor"),
+    amount: doublePrecision("amount"),
+    currency: text("currency"),
+    /** Financial (payments, refunds): only people with finance:read see it. */
+    sensitive: boolean("sensitive").notNull().default(false),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("activity_connection_external_uq").on(t.connectionId, t.externalId),
+    index("activity_org_at_idx").on(t.organizationId, t.occurredAt),
+    index("activity_resource_idx").on(t.resourceId),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Calendars: a mirror of connected calendars, for the unified timeline       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * A calendar inside a calendar connection: a Google or Outlook calendar, a CalDAV collection,
+ * an ICS feed, or a Cal.com event type. Visible like its connection's resources: members of
+ * the owning organization, or only its owner for a personal space. The rest are the viewer's
+ * own settings for how it shows up in the unified calendar.
+ */
+export const calendar = pgTable(
+  "calendar",
+  {
+    id: text("id").primaryKey(),
+    connectionId: text("connection_id")
+      .notNull()
+      .references(() => connection.id, { onDelete: "cascade" }),
+    /** The connection's owner, copied for visibility filtering. null = a shared connection. */
+    organizationId: text("organization_id").references(() => organization.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(),
+    /** "calendar", "event_type" (Cal.com) or "feed" (ICS). */
+    kind: text("kind").notNull().default("calendar"),
+    name: text("name").notNull(),
+    description: text("description"),
+    color: text("color"),
+    timeZone: text("time_zone"),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    /** owner | writer | reader | freeBusyReader. Writing needs owner or writer. */
+    accessRole: text("access_role").notNull().default("reader"),
+    status: text("status").notNull().default("active"),
+    /** Shown in the unified calendar. */
+    included: boolean("included").notNull().default(true),
+    colorOverride: text("color_override"),
+    /** personal | professional | business, set in Command. */
+    category: text("category"),
+    /** Every event here relates to this business or product unless an event says otherwise. */
+    contextOrganizationId: text("context_organization_id").references(() => organization.id, { onDelete: "set null" }),
+    contextProductId: text("context_product_id").references(() => product.id, { onDelete: "set null" }),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("calendar_connection_external_uq").on(t.connectionId, t.externalId), index("calendar_org_idx").on(t.organizationId)],
+);
+
+/**
+ * One event or booking, with its provider ids kept. The unified calendar groups copies of the
+ * same meeting across calendars (same iCalendar UID and start) instead of storing them once,
+ * so every source stays linkable. Titles, descriptions, locations and attendee names are
+ * provider text: untrusted, shown as text.
+ */
+export const calendarEvent = pgTable(
+  "calendar_event",
+  {
+    id: text("id").primaryKey(),
+    calendarId: text("calendar_id")
+      .notNull()
+      .references(() => calendar.id, { onDelete: "cascade" }),
+    connectionId: text("connection_id")
+      .notNull()
+      .references(() => connection.id, { onDelete: "cascade" }),
+    organizationId: text("organization_id").references(() => organization.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(),
+    icalUid: text("ical_uid"),
+    /** The recurring series this occurrence belongs to, when the provider says. */
+    seriesId: text("series_id"),
+    /** "event" or "booking" (Cal.com). */
+    source: text("source").notNull().default("event"),
+    title: text("title").notNull(),
+    description: text("description"),
+    location: text("location"),
+    /** The event in its own app. http(s) only. */
+    htmlUrl: text("html_url"),
+    /** Video call link. http(s) only. */
+    meetingUrl: text("meeting_url"),
+    /** confirmed | tentative | cancelled */
+    status: text("status").notNull().default("confirmed"),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    allDay: boolean("all_day").notNull().default(false),
+    /** For all-day events: the dates as written (YYYY-MM-DD, end exclusive), free of time zones. */
+    startDate: text("start_date"),
+    endDate: text("end_date"),
+    timeZone: text("time_zone"),
+    /** Blocks time (opaque). Free/transparent events don't count as busy. */
+    busy: boolean("busy").notNull().default(true),
+    organizerEmail: text("organizer_email"),
+    organizerName: text("organizer_name"),
+    attendees: jsonb("attendees").$type<{ email?: string; name?: string; response?: string; self?: boolean; organizer?: boolean }[]>().notNull().default([]),
+    attendeeCount: integer("attendee_count").notNull().default(0),
+    /** The connected account's own answer: accepted | declined | tentative | needsAction. */
+    selfResponse: text("self_response"),
+    /** Set in Command: which business or product this meeting is about, and its category. */
+    contextOrganizationId: text("context_organization_id").references(() => organization.id, { onDelete: "set null" }),
+    contextProductId: text("context_product_id").references(() => product.id, { onDelete: "set null" }),
+    category: text("category"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+    providerUpdatedAt: timestamp("provider_updated_at", { withTimezone: true }),
+    /** Gone from the provider within the synced window. Kept (as cancelled) for history. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("calendar_event_calendar_external_uq").on(t.calendarId, t.externalId),
+    index("calendar_event_org_start_idx").on(t.organizationId, t.startsAt),
+    index("calendar_event_connection_start_idx").on(t.connectionId, t.startsAt),
+    index("calendar_event_ical_idx").on(t.icalUid),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/* AI: models each AI connection offers                                       */
+/* -------------------------------------------------------------------------- */
+
+/** A model an AI provider or local endpoint reports. Gone from the listing = missing, not deleted. */
+export const aiModel = pgTable(
+  "ai_model",
+  {
+    id: text("id").primaryKey(),
+    connectionId: text("connection_id")
+      .notNull()
+      .references(() => connection.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(),
+    displayName: text("display_name"),
+    ownedBy: text("owned_by"),
+    contextWindow: integer("context_window"),
+    maxOutputTokens: integer("max_output_tokens"),
+    providerCreatedAt: timestamp("provider_created_at", { withTimezone: true }),
+    capabilities: jsonb("capabilities").$type<Record<string, unknown>>().notNull().default({}),
+    status: text("status").notNull().default("active"),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("ai_model_connection_external_uq").on(t.connectionId, t.externalId)],
+);
+
+/* -------------------------------------------------------------------------- */
+/* OAuth sign-ins for integrations (Google, Microsoft), short-lived           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One pending "Connect your Google account" flow. The state is stored hashed, the PKCE
+ * verifier encrypted; both expire after ten minutes and work once, for the person who started it.
+ */
+export const oauthState = pgTable("oauth_state", {
+  id: text("id").primaryKey(),
+  stateHash: text("state_hash").notNull().unique(),
+  /** Connector provider, e.g. "google-calendar". */
+  provider: text("provider").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Owner of the connection it creates. null = shared (instance admins only). */
+  organizationId: text("organization_id").references(() => organization.id, { onDelete: "cascade" }),
+  productId: text("product_id"),
+  /** Reconnecting an existing connection instead of adding one. */
+  connectionId: text("connection_id").references(() => connection.id, { onDelete: "cascade" }),
+  name: text("name"),
+  codeVerifierCiphertext: text("code_verifier_ciphertext").notNull(),
+  options: jsonb("options").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+});
+
+/* -------------------------------------------------------------------------- */
+/* Dashboard shares: read-only links and embeds                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * A read-only link to one dashboard. Only a hash of the token is stored. It shows what its
+ * creator can still see, never financial metrics unless allowed, and stops working when it's
+ * revoked, expires, or its creator loses access.
+ */
+export const dashboardShare = pgTable(
+  "dashboard_share",
+  {
+    id: text("id").primaryKey(),
+    dashboardId: text("dashboard_id")
+      .notNull()
+      .references(() => dashboard.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    label: text("label"),
+    allowEmbed: boolean("allow_embed").notNull().default(false),
+    includeFinancial: boolean("include_financial").notNull().default(false),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),
+  },
+  (t) => [index("dashboard_share_dashboard_idx").on(t.dashboardId)],
 );

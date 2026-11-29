@@ -27,6 +27,13 @@ export const ID_PREFIXES = {
   uptimeCheck: "chk",
   incident: "inc",
   media: "med",
+  metricSeries: "mts",
+  activity: "act",
+  calendar: "cal",
+  calendarEvent: "cev",
+  aiModel: "aim",
+  oauthState: "oas",
+  dashboardShare: "shr",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

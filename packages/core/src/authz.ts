@@ -22,7 +22,17 @@ export type Permission =
   | "connection:read"
   | "connection:manage"
   | "member:manage"
-  | "changeset:review";
+  | "changeset:review"
+  /** Revenue, MRR, costs and payments. Not for members and viewers, and never for AI clients. */
+  | "finance:read"
+  /** Enter metric values by hand (manual metrics). */
+  | "metrics:write"
+  /** See the organization's connected calendars and their events. */
+  | "calendar:read"
+  /** Create, change and cancel events, and tag them with a business or product. */
+  | "calendar:write"
+  /** Create read-only share links and embeds for dashboards. */
+  | "dashboard:share";
 
 const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
   owner: new Set<Permission>([
@@ -36,6 +46,11 @@ const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
     "connection:manage",
     "member:manage",
     "changeset:review",
+    "finance:read",
+    "metrics:write",
+    "calendar:read",
+    "calendar:write",
+    "dashboard:share",
   ]),
   admin: new Set<Permission>([
     "org:read",
@@ -48,6 +63,11 @@ const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
     "connection:manage",
     "member:manage",
     "changeset:review",
+    "finance:read",
+    "metrics:write",
+    "calendar:read",
+    "calendar:write",
+    "dashboard:share",
   ]),
   editor: new Set<Permission>([
     "org:read",
@@ -57,9 +77,13 @@ const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
     "resource:organize",
     "connection:read",
     "changeset:review",
+    "finance:read",
+    "metrics:write",
+    "calendar:read",
+    "calendar:write",
   ]),
-  member: new Set<Permission>(["org:read", "dashboard:read", "resource:read"]),
-  viewer: new Set<Permission>(["org:read", "dashboard:read", "resource:read"]),
+  member: new Set<Permission>(["org:read", "dashboard:read", "resource:read", "calendar:read"]),
+  viewer: new Set<Permission>(["org:read", "dashboard:read", "resource:read", "calendar:read"]),
 };
 
 /** The scope an AI token needs for each permission. Permissions with no entry can't be used over MCP at all. */
@@ -71,7 +95,8 @@ const PERMISSION_SCOPE: Partial<Record<Permission, McpScope>> = {
   "resource:organize": "resource:organize",
   "connection:read": "integration:metadata:read",
   // org:update, connection:manage, member:manage and changeset:review are never available
-  // to AI clients. Approving a change set is human-only by design.
+  // to AI clients. Approving a change set is human-only by design. Neither are financial
+  // data, calendars or share links (finance:*, metrics:write, calendar:*, dashboard:share).
 };
 
 const WRITE_PERMISSIONS = new Set<Permission>(["dashboard:write", "resource:organize"]);
