@@ -363,6 +363,11 @@ export const dashboard = pgTable(
     icon: text("icon"),
     layout: jsonb("layout").$type<unknown>().notNull(),
     revision: integer("revision").notNull().default(1),
+    /**
+     * Set on the dashboard an organization's (or product's) page shows: the
+     * organization id or the product id. One each; an ordinary dashboard otherwise.
+     */
+    overviewOf: text("overview_of").unique(),
     createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

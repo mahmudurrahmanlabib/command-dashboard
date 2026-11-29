@@ -6,8 +6,10 @@
  * "Edit logos and icons" here.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
-import { CheckIcon, ImageIcon, LayoutDashboardIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { CheckIcon, ImageIcon, LayoutDashboardIcon, PencilIcon, PlusIcon, WandSparklesIcon } from "lucide-react";
+import { toast } from "sonner";
+import { matchIconsAction } from "@/app/actions";
 import { AddResourceDialog, type AddTarget } from "@/components/forms/org-forms";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -54,6 +56,18 @@ const hint: React.CSSProperties = { color: "var(--faint)", fontSize: 12, lineHei
 export function CustomizeMenu({ addTargets = [] }: { addTargets?: AddTarget[] }) {
   const { icons, setIcons, layout } = useCustomize();
   const [adding, setAdding] = useState(false);
+  const router = useRouter();
+  const matchIcons = async () => {
+    const id = toast.loading("Looking up icons on dashboard-icons…");
+    const res = await matchIconsAction();
+    if (!res.ok) return void toast.error(res.error ?? "Couldn’t match icons", { id });
+    const { matched, unmatched } = res.data!;
+    toast.success(matched.length ? `Added ${matched.length} icon${matched.length === 1 ? "" : "s"}` : "No new icons found", {
+      id,
+      description: unmatched.length ? `No exact match for ${unmatched.slice(0, 6).join(", ")}${unmatched.length > 6 ? ` and ${unmatched.length - 6} more` : ""}. Set those by hand under “Edit logos and icons”.` : undefined,
+    });
+    router.refresh();
+  };
   if (icons) {
     return (
       <button type="button" className="pill solid" onClick={() => setIcons(false)} aria-label="Done editing logos and icons">
@@ -100,6 +114,13 @@ export function CustomizeMenu({ addTargets = [] }: { addTargets?: AddTarget[] })
           <span className="flex min-w-0 flex-col">
             <span className="font-medium">Edit logos and icons</span>
             <span style={hint}>Outlines every logo and icon on this page that you can change. Click one to change it.</span>
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuItem className="items-start gap-3 rounded-xl py-2" onSelect={() => void matchIcons()}>
+          <WandSparklesIcon className="mt-0.5" />
+          <span className="flex min-w-0 flex-col">
+            <span className="font-medium">Match icons</span>
+            <span style={hint}>Finds a dashboard-icons logo for every product and resource that has none, by its name or address. Never replaces one you set.</span>
           </span>
         </DropdownMenuItem>
       </DropdownMenuContent>

@@ -21,7 +21,7 @@ Command is an open-source, self-hosted command center for everything you run acr
 - **AI-native, permission-first.** AI clients sign in with OAuth as you, can only *propose* changes, and never see credentials. You approve each change set in Command, and every action is audited.
 - **Self-maintaining.** Classification rules match stable provider facts (account, host, labels), never names, and run on every sync.
 - **Health at a glance.** Days until each domain expires, uptime, how many issues are open at once, and where instances are hosted, per organization or product.
-- **Businesses.** Revenue, MRR, ARR, customers, churn, traffic and operational numbers per business and product, from Stripe, Plausible, GitHub and manual values. Only what sources report: *Not connected* is never shown as zero.
+- **Organizations.** Revenue, MRR, ARR, customers, churn, traffic and operational numbers per organization and product, from Stripe, Plausible, GitHub and manual values. Only what sources report: *Not connected* is never shown as zero.
 - **One calendar.** Google, Outlook, Cal.com, CalDAV and ICS feeds, several accounts each, merged and deduplicated, with meeting insights in your time zone and event actions where providers allow them.
 - **AI center.** Anthropic, OpenAI, OpenAI-compatible servers, Ollama and Hermes agents: health, models, and usage and cost only where providers expose them.
 - **Dashboards.** One engine for every view: drag and drop, 20 widget types, refresh intervals, full screen, read-only share links and embeds.
@@ -57,8 +57,8 @@ See [docs/deploy.md](docs/deploy.md) for integrations setup (Google and Microsof
 - [x] `command.yaml` and in-app management of people, organizations, memberships and connections; username sign-in with TOTP two-factor
 - [x] Catalog, Unassigned inbox, rules, change sets with human approval, MCP (OAuth 2.1, propose-only writes)
 - [x] Integration layer: connector registry (23 connectors), per-part sync with independent failure, background scheduler, Sync now, SSRF-safe fetching, encrypted write-only credentials, OAuth sign-in for Google and Microsoft ([ADR-0013](docs/adr/0013-integration-layer.md))
-- [x] Businesses: per-business and per-product KPIs, derived figures that say how they're computed, manual values, activity feed, financial data behind a permission ([ADR-0014](docs/adr/0014-business-metrics.md))
-- [x] Unified calendar: day, week, month, agenda and timeline views, filters by business and category, deduplication, conflicts, meeting insights, create/change/cancel where providers allow ([ADR-0015](docs/adr/0015-unified-calendar.md))
+- [x] Organizations: per-organization and per-product KPIs, derived figures that say how they're computed, manual values, activity feed, financial data behind a permission ([ADR-0014](docs/adr/0014-business-metrics.md))
+- [x] Unified calendar: day, week, month, agenda and timeline views, filters by organization and category, deduplication, conflicts, meeting insights, create/change/cancel where providers allow ([ADR-0015](docs/adr/0015-unified-calendar.md))
 - [x] AI center: providers, models, agents, usage and cost only where reported ([ADR-0016](docs/adr/0016-ai-command-center.md))
 - [x] Dashboards: 20 widget types, per-widget error isolation, refresh intervals, full screen, read-only share links and embeds ([ADR-0017](docs/adr/0017-dashboard-sharing.md))
 - [x] Docker image with migrations on start and a health check

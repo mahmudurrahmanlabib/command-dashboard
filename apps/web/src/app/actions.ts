@@ -28,6 +28,7 @@ import {
 } from "@command/core";
 import type { Database } from "@command/db";
 import { downloadIcon, iconSearchEnabled, searchIcons, type IconHit } from "@/lib/icon-search";
+import { iconFor, matchMissingIcons, type IconMatchResult } from "@/lib/icon-match";
 import { requireContext } from "@/lib/session";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false, error: string };
@@ -48,6 +49,9 @@ export async function createProductAction(organizationId: string, name: string, 
   return attempt(async () => {
     const { ctx, db } = await requireContext();
     const id = await createProduct(db, ctx, { organizationId, name, description });
+    // A product named after something in dashboard-icons ("Vaultwarden") gets its logo. Never fails the creation.
+    const icon = await iconFor({ name });
+    if (icon) await downloadIcon(icon).then((bytes) => setLogo(db, ctx, { kind: "product", id }, { bytes, source: `dashboard-icons:${icon}` })).catch(() => undefined);
     revalidatePath(`/o/${organizationId}`);
     return { id };
   });
@@ -74,30 +78,16 @@ export async function createResourceAction(input: {
   });
 }
 
-const iconName = (text: string) =>
-  text
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-
 /**
  * Give a new resource an icon without being asked: a server gets its operating
- * system's, anything else an icon whose name is exactly the first word of its
- * name ("Grafana"). No match, or icon search switched off, and it simply
- * shows its product's icon. Never fails the creation.
+ * system's, anything else the dashboard-icons logo its name or address names
+ * exactly ("Grafana", "vaultwarden.example.com"). No match, or icon search
+ * switched off, and it simply shows its product's icon. Never fails the creation.
  */
-async function pickIconAutomatically(db: Database, ctx: AuthContext, id: string, input: { type: string; displayName: string; details?: ResourceDetails }) {
-  if (!iconSearchEnabled()) return;
-  const os = input.details?.os ? iconName(input.details.os) : "";
-  const candidates = input.type === "server" ? [os, os.split("-")[0]] : [iconName(input.displayName), iconName(input.displayName.split(/\s+/)[0] ?? "")];
+async function pickIconAutomatically(db: Database, ctx: AuthContext, id: string, input: { type: string; displayName: string; url?: string; hostingProvider?: string; details?: ResourceDetails }) {
   try {
-    for (const name of [...new Set(candidates)].filter((c): c is string => !!c && c.length >= 3)) {
-      const hit = (await searchIcons(name, 12)).find((h) => h.name === name || h.name === `${name}-linux`);
-      if (!hit) continue;
-      await setLogo(db, ctx, { kind: "resource", id }, { bytes: await downloadIcon(hit.name), source: `dashboard-icons:${hit.name}` });
-      return;
-    }
+    const icon = await iconFor({ name: input.displayName, url: input.url, type: input.type, os: input.details?.os, hostingProvider: input.hostingProvider });
+    if (icon) await setLogo(db, ctx, { kind: "resource", id }, { bytes: await downloadIcon(icon), source: `dashboard-icons:${icon}` });
   } catch {
     // The catalog is unreachable or the icon didn't validate. The product's icon is the fallback.
   }
@@ -213,6 +203,17 @@ export async function removeLogoAction(target: LogoTarget) {
   return attempt(async () => {
     const { ctx, db } = await requireContext();
     const result = await setLogo(db, ctx, parseTarget(target), null);
+    revalidatePath("/", "layout");
+    return result;
+  });
+}
+
+/** Find a dashboard-icons logo for every product and resource that has none, where this person organizes. */
+export async function matchIconsAction(organizationId?: string): Promise<ActionResult<IconMatchResult>> {
+  return attempt(async () => {
+    const { ctx, db } = await requireContext();
+    if (!iconSearchEnabled()) throw new CommandError("invalid", "Icon search is turned off (COMMAND_ICON_SEARCH=false).");
+    const result = await matchMissingIcons(db, ctx, organizationId);
     revalidatePath("/", "layout");
     return result;
   });

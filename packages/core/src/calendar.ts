@@ -703,7 +703,7 @@ async function checkContext(db: Tx, ctx: AuthContext, input: z.infer<typeof cont
   if (input.contextProductId) {
     const [p] = await db.select({ organizationId: schema.product.organizationId }).from(schema.product).where(eq(schema.product.id, input.contextProductId));
     if (!p || !ctx.can("resource:read", p.organizationId)) throw notFound("Product");
-    if (input.contextOrganizationId && p.organizationId !== input.contextOrganizationId) throw new CommandError("invalid", "That product belongs to another business");
+    if (input.contextOrganizationId && p.organizationId !== input.contextOrganizationId) throw new CommandError("invalid", "That product belongs to another organization");
     return p.organizationId;
   }
   return input.contextOrganizationId ?? null;

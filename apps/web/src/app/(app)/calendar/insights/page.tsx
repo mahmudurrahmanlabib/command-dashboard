@@ -39,7 +39,7 @@ export default async function MeetingInsightsPage({ searchParams }: { searchPara
         <PageTitle>Meeting insights</PageTitle>
       </PageHeader>
       <PageBody>
-        <nav aria-label="Business" className="flex flex-wrap items-center gap-1.5">
+        <nav aria-label="Organization" className="flex flex-wrap items-center gap-1.5">
           <Link href="/calendar/insights" className={`pill sm ${!org ? "solid" : ""}`}>All calendars</Link>
           {orgs.map((o) => (
             <Link key={o.id} href={`/calendar/insights?business=${o.id}`} className={`pill sm ${org?.id === o.id ? "solid" : ""}`}>{o.personal ? "Personal" : o.name}</Link>

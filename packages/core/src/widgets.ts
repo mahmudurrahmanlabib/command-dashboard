@@ -6,6 +6,42 @@
  */
 import { z } from "zod";
 
+/**
+ * The numbers a KPI widget can show, in display order. `flow` numbers add up
+ * over the period (shown with "N d"); `financial` ones need finance:read.
+ * ARR, profit, cash flow, ARPU and LTV are derived (core/business deriveKpis).
+ */
+export const KPI_CHOICES = [
+  { key: "revenue", label: "Revenue", financial: true, flow: true },
+  { key: "net_revenue", label: "Net revenue", financial: true, flow: true },
+  { key: "mrr", label: "MRR", financial: true, flow: false },
+  { key: "arr", label: "ARR", financial: true, flow: false },
+  { key: "profit", label: "Profit", financial: true, flow: true },
+  { key: "cash_flow", label: "Cash flow", financial: true, flow: true },
+  { key: "expenses", label: "Expenses", financial: true, flow: true },
+  { key: "transactions", label: "Transactions", financial: true, flow: true },
+  { key: "subscriptions_active", label: "Active subscriptions", financial: true, flow: false },
+  { key: "arpu", label: "ARPU", financial: true, flow: false },
+  { key: "ltv", label: "Lifetime value", financial: true, flow: false },
+  { key: "marketing_spend", label: "Marketing spend", financial: true, flow: true },
+  { key: "customers_total", label: "Customers", financial: false, flow: false },
+  { key: "customers_new", label: "New customers", financial: false, flow: true },
+  { key: "churn_rate", label: "Churn", financial: false, flow: false },
+  { key: "conversion_rate", label: "Conversion", financial: false, flow: false },
+  { key: "visitors", label: "Visitors", financial: false, flow: true },
+  { key: "pageviews", label: "Page views", financial: false, flow: true },
+  { key: "leads", label: "Leads", financial: false, flow: true },
+  { key: "support_tickets_open", label: "Open tickets", financial: false, flow: false },
+  { key: "support_tickets_new", label: "New tickets", financial: false, flow: true },
+  { key: "deployments", label: "Deployments", financial: false, flow: true },
+  { key: "pull_requests_merged", label: "Merged pull requests", financial: false, flow: true },
+  { key: "issues_open", label: "Open issues", financial: false, flow: false },
+] as const;
+export type KpiKey = (typeof KPI_CHOICES)[number]["key"];
+export const KPI_KEYS = KPI_CHOICES.map((c) => c.key) as [KpiKey, ...KpiKey[]];
+/** What a KPI widget shows when it doesn't say. */
+export const DEFAULT_KPIS: KpiKey[] = ["revenue", "mrr", "arr", "profit", "customers_total", "customers_new", "churn_rate", "visitors"];
+
 export const RESOURCE_TYPES = [
   "application",
   "website",
@@ -247,9 +283,9 @@ const definitions: WidgetDefinition[] = [
     type: "business-kpis",
     title: "Business KPIs",
     description:
-      "The business at a glance: revenue, MRR, ARR, profit, customers, churn and visitors from connected sources, with changes. Financial numbers show only to people allowed to see them.",
+      "A row of numbers with their changes, from connected sources. Choose which with kpis (default: revenue, MRR, ARR, profit, customers, new customers, churn, visitors); any of revenue, net_revenue, mrr, arr, profit, cash_flow, expenses, transactions, subscriptions_active, arpu, ltv, marketing_spend, customers_total, customers_new, churn_rate, conversion_rate, visitors, pageviews, leads, support_tickets_open, support_tickets_new, deployments, pull_requests_merged, issues_open. Financial numbers show only to people allowed to see them.",
     resource: null,
-    config: z.object({ productId: productIdSchema, days: windowDays }).strict(),
+    config: z.object({ productId: productIdSchema, days: windowDays, kpis: z.array(z.enum(KPI_KEYS)).min(1).max(16).optional() }).strict(),
     referencedIds: productRef,
     defaultSize: { w: 12, h: 3 },
     minSize: { w: 6, h: 2 },

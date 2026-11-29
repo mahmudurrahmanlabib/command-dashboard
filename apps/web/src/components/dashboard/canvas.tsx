@@ -10,9 +10,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout as RglLayout } from "react-grid-layout";
-import { CheckIcon, ChevronDownIcon, MaximizeIcon, MinimizeIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ListChecksIcon, MaximizeIcon, MinimizeIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { Layout, LayoutInput, ResourceRow, Section, Widget, WidgetData } from "@command/core";
+import { DEFAULT_KPIS, KPI_CHOICES } from "@command/core/widgets";
 import { saveLayoutAction } from "@/app/actions";
 import { Chip, PageBody, PageHeader, SectionHead } from "@/components/cmd/primitives";
 import { ShareButton } from "@/components/dashboard/share-dialog";
@@ -77,6 +78,12 @@ type Props = {
   stats?: React.ReactNode;
   /** The pending-proposal banner, when a change set touches this organization. */
   banner?: React.ReactNode;
+  /** Extra header controls shown outside edit mode (the organization page's settings, product switch). */
+  actions?: React.ReactNode;
+  /** Replaces the title line under the organization name. */
+  subtitle?: React.ReactNode;
+  /** Shown under the widgets, outside the grid. */
+  footer?: React.ReactNode;
   range: { days: number; path: string };
 };
 
@@ -232,7 +239,7 @@ export function DashboardCanvas(props: Props) {
               <input value={title} onChange={(e) => setTitle(e.target.value)} className="inp" style={{ height: 34, borderRadius: 10, maxWidth: 260 }} />
             </label>
           ) : (
-            <span className="truncate text-[13px]" style={{ color: "var(--muted)" }}>{subtitle}</span>
+            <span className="truncate text-[13px]" style={{ color: "var(--muted)" }}>{props.subtitle ?? subtitle}</span>
           )}
         </div>
         {props.canEdit && editing && (
@@ -256,6 +263,7 @@ export function DashboardCanvas(props: Props) {
         )}
         {!editing && (
           <div className="flex flex-wrap items-center gap-2">
+            {props.actions}
             {refreshSeconds > 0 && <Chip size="xs">Refreshes {REFRESH.find((r) => r.value === refreshSeconds)?.label.toLowerCase()}</Chip>}
             {props.share?.canShare && !fullscreen && <ShareButton dashboardId={props.dashboard.id} canShareFinancial={props.share.canShareFinancial} />}
             <button type="button" className="cbtn" style={{ width: 38, height: 38 }} onClick={toggleFullscreen} aria-label={fullscreen ? "Leave full screen" : "Full screen"} title={fullscreen ? "Leave full screen" : "Full screen"}>
@@ -386,6 +394,7 @@ export function DashboardCanvas(props: Props) {
             <PlusIcon aria-hidden="true" />Add section
           </button>
         )}
+        {props.footer}
       </PageBody>
 
       <AddWidgetDialog
@@ -438,6 +447,7 @@ function EditableWidget({
             {sections.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
           </select>
         )}
+        {widget.type === "business-kpis" && <KpiChooser widget={widget} setDraft={setDraft} />}
         <button
           type="button"
           aria-label="Remove widget"
@@ -449,6 +459,45 @@ function EditableWidget({
         </button>
       </div>
     </div>
+  );
+}
+
+/** Pick which numbers a KPI widget shows, right on the widget while editing. */
+function KpiChooser({ widget, setDraft }: { widget: Widget; setDraft: React.Dispatch<React.SetStateAction<Layout>> }) {
+  const [open, setOpen] = useState(false);
+  const current = ((widget.config as { kpis?: string[] }).kpis ?? DEFAULT_KPIS) as string[];
+  const toggle = (key: string, on: boolean) => {
+    const order = KPI_CHOICES.map((c) => c.key as string);
+    const next = on ? [...current, key].sort((a, b) => order.indexOf(a) - order.indexOf(b)) : current.filter((k) => k !== key);
+    if (!next.length) return;
+    setDraft((d) => ({ ...d, widgets: d.widgets.map((w) => (w.id === widget.id ? { ...w, config: { ...w.config, kpis: next } } : w)) }));
+  };
+  return (
+    <>
+      <button type="button" className="cbtn" style={{ width: 32, height: 32 }} aria-label="Choose numbers" title="Choose numbers" onClick={() => setOpen((o) => !o)}>
+        <ListChecksIcon className="i" style={{ width: 15, height: 15 }} aria-hidden="true" />
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Numbers to show{widget.title ? ` in ${widget.title}` : ""}</DialogTitle>
+          </DialogHeader>
+          <fieldset className="grid max-h-[60vh] gap-1.5 overflow-auto sm:grid-cols-2">
+            <legend className="sr-only">Numbers to show</legend>
+            {KPI_CHOICES.map((c) => (
+              <label key={c.key} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={current.includes(c.key)} disabled={current.includes(c.key) ? current.length === 1 : current.length >= 16} onChange={(e) => toggle(c.key, e.target.checked)} style={{ accentColor: "var(--orange)" }} />
+                {c.label}
+                {c.financial && <span style={{ color: "var(--faint)", fontSize: 12 }}>financial</span>}
+              </label>
+            ))}
+          </fieldset>
+          <DialogFooter>
+            <button type="button" className="pill solid" onClick={() => setOpen(false)}>Done</button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -477,6 +526,7 @@ function AddWidgetDialog({
   const [selected, setSelected] = useState<string[]>([]);
   const [metric, setMetric] = useState(metrics[0]?.key ?? "revenue");
   const [chartMetrics, setChartMetrics] = useState<string[]>(["revenue"]);
+  const [kpiKeys, setKpiKeys] = useState<string[]>(DEFAULT_KPIS);
   const [days, setDays] = useState(30);
   const [agendaDays, setAgendaDays] = useState(7);
   const [groups, setGroups] = useState<string[]>([]);
@@ -503,7 +553,7 @@ function AddWidgetDialog({
       case "metric-chart":
         return chartMetrics.length ? { type, config: { metrics: chartMetrics, days, ...product } } : null;
       case "business-kpis":
-        return { type, config: { days, ...product } };
+        return kpiKeys.length ? { type, config: { days, kpis: kpiKeys, ...product } } : null;
       case "activity-feed":
         return { type, config: { limit: 10, ...(groups.length ? { groups } : {}), ...product } };
       case "calendar-agenda":
@@ -571,6 +621,18 @@ function AddWidgetDialog({
                 <label key={m.key} className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={chartMetrics.includes(m.key)} disabled={!chartMetrics.includes(m.key) && chartMetrics.length >= 4} onChange={(e) => setChartMetrics((s) => (e.target.checked ? [...s, m.key] : s.filter((x) => x !== m.key)))} style={{ accentColor: "var(--orange)" }} />
                   {m.label}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {type === "business-kpis" && (
+            <fieldset className="grid max-h-[260px] gap-1 overflow-auto p-2" style={{ borderRadius: 14, border: "1px solid var(--line2)" }}>
+              <legend className="px-1 text-sm font-medium">Numbers to show</legend>
+              {KPI_CHOICES.map((c) => (
+                <label key={c.key} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={kpiKeys.includes(c.key)} disabled={!kpiKeys.includes(c.key) && kpiKeys.length >= 16} onChange={(e) => setKpiKeys((s) => (e.target.checked ? KPI_CHOICES.map((x) => x.key as string).filter((k) => k === c.key || s.includes(k)) : s.filter((x) => x !== c.key)))} style={{ accentColor: "var(--orange)" }} />
+                  {c.label}
+                  {c.financial && <span style={{ color: "var(--faint)", fontSize: 12 }}>financial</span>}
                 </label>
               ))}
             </fieldset>

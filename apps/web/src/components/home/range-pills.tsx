@@ -12,7 +12,10 @@ export function parseRange(value: string | string[] | undefined, fallback: Range
 
 /** The 7 / 30 / 90 days pills. They are links, so the range lives in the URL and survives reloads. */
 export function RangePills({ days, path = "/", className, params }: { days: number; path?: string; className?: string; params?: Record<string, string | undefined> }) {
-  const href = (r: number) => `${path}?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params ?? {}).filter((e): e is [string, string] => !!e[1])), range: String(r) })}`;
+  // A path may carry its own query (e.g. ?product=); keep it alongside the range.
+  const [pathname, pathQuery = ""] = path.split("?");
+  const href = (r: number) =>
+    `${pathname}?${new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(pathQuery)), ...Object.fromEntries(Object.entries(params ?? {}).filter((e): e is [string, string] => !!e[1])), range: String(r) })}`;
   return (
     <nav aria-label="Time range" className={cn("flex flex-wrap gap-2", className)}>
       {RANGES.map((r) => (
