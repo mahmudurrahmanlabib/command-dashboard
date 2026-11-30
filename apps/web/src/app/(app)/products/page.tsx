@@ -6,9 +6,10 @@ import { plural } from "@/components/catalog/catalog-bits";
 import { NewProductButton } from "@/components/catalog/catalog-dialogs";
 import { LogoButton } from "@/components/logo-editor";
 import { OrgScope } from "@/components/shell/org-scope";
+import { OrgTabs } from "@/components/shell/org-tabs";
 import { TopBar } from "@/components/shell/top-bar";
 import { iconSearchEnabled } from "@/lib/icon-search";
-import { getCurrentOrgId, getShellData } from "@/lib/shell-data";
+import { getOrgFilter, getShellData } from "@/lib/shell-data";
 
 export const metadata = { title: "Products" };
 
@@ -16,8 +17,8 @@ const MAX_CHIPS = 4;
 const MAX_DOTS = 10;
 
 /** Products in the current organization, or in every organization grouped by organization. */
-export default async function ProductsPage() {
-  const [{ ctx, db, orgs }, orgId] = await Promise.all([getShellData(), getCurrentOrgId()]);
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [{ ctx, db, orgs }, orgId] = await Promise.all([getShellData(), searchParams.then(getOrgFilter)]);
   const { products, canCreateIn } = await listProductCards(db, ctx, orgId ?? undefined);
   const org = orgId ? orgs.find((o) => o.id === orgId) : undefined;
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
@@ -51,6 +52,7 @@ export default async function ProductsPage() {
       </PageHeader>
 
       <PageBody>
+        {org && <OrgTabs org={org} active="products" showAllHref="/products" />}
         {products.length === 0 && (
           <div className="card flex flex-col items-start gap-3" style={{ padding: 22 }}>
             <span className="tile" style={{ background: "var(--card2)", color: "var(--muted)" }} aria-hidden="true">

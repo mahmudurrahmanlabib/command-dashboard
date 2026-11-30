@@ -7,10 +7,11 @@ import { Chip, Crumbs, PageBody, PageHeader, PageTitle, SectionHead, Stat, ago, 
 import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { EntityLogo } from "@/components/logo";
 import { OrgScope } from "@/components/shell/org-scope";
+import { OrgFilterChip } from "@/components/shell/org-tabs";
 import { TopBar } from "@/components/shell/top-bar";
 import { env } from "@/lib/env";
 import { formatDuration } from "@/lib/format";
-import { getCurrentOrgId, getShellData } from "@/lib/shell-data";
+import { getOrgFilter, getShellData } from "@/lib/shell-data";
 
 export const metadata = { title: "Connections" };
 
@@ -26,7 +27,8 @@ function syncedAt(d: Date | string) {
 const CAPABILITY_LABEL: Record<string, string> = { resources: "Resources", health: "Health", metrics: "Metrics", activity: "Activity", calendar: "Calendar", calendar_write: "Edit events", ai: "AI" };
 
 export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ connected?: string; oauth?: string; message?: string; add?: string }> }) {
-  const [{ ctx, db, orgs }, orgId, params] = await Promise.all([getShellData(), getCurrentOrgId(), searchParams]);
+  const params = await searchParams;
+  const [{ ctx, db, orgs }, orgId] = await Promise.all([getShellData(), getOrgFilter(params)]);
   const org = orgs.find((o) => o.id === orgId) ?? null;
   const all = await listConnectionDetails(db, ctx);
   const owned = org ? all.filter((c) => c.ownerOrganizationId === org.id) : all;
@@ -75,6 +77,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
       </PageHeader>
 
       <PageBody>
+        {org && <OrgFilterChip org={org} clearHref="/connections" />}
         {params.connected && (
           <p className="card m-0 flex items-center gap-2.5 p-4" style={{ color: "var(--green-tx)" }}>
             <CircleCheckIcon className="i" aria-hidden="true" /> {params.connected === "again" ? "Reconnected." : "Connected."} The first sync is running; it shows up here in a moment.

@@ -82,7 +82,7 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
             </div>
           ) : (
             <p className="card m-0 flex items-center gap-3 p-6" style={{ color: "var(--muted)" }}>
-              <BotIcon className="i" aria-hidden="true" /> Connect a Hermes gateway to see its agents, channels and sessions here. Agents appear as resources, so you can give them a business or product.
+              <BotIcon className="i" aria-hidden="true" /> Connect a Hermes gateway to see its agents, channels and sessions here. Agents appear as resources, so you can give them an organization or product.
             </p>
           )}
         </section>

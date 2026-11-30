@@ -84,6 +84,10 @@ type Props = {
   subtitle?: React.ReactNode;
   /** Shown under the widgets, outside the grid. */
   footer?: React.ReactNode;
+  /** Tabs under the header (an organization's or product's page). */
+  tabs?: React.ReactNode;
+  /** Whose page this is, when not the organization's: a product's Overview shows the product. */
+  entity?: { kind: "product"; id: string; name: string; logo: string | null; canEditLogo: boolean; href: string };
   range: { days: number; path: string };
 };
 
@@ -222,16 +226,16 @@ export function DashboardCanvas(props: Props) {
     <div ref={containerRef} id={`dash-${props.dashboard.id}`} className="dash-root min-w-0">
       <PageHeader stats={props.stats}>
         <LogoButton
-          target={{ kind: "organization", id: props.org.id }}
-          name={props.org.name}
-          logo={props.org.logo}
-          canEdit={props.org.canEditLogo}
+          target={{ kind: props.entity?.kind ?? "organization", id: props.entity?.id ?? props.org.id }}
+          name={props.entity?.name ?? props.org.name}
+          logo={props.entity ? props.entity.logo : props.org.logo}
+          canEdit={props.entity ? props.entity.canEditLogo : props.org.canEditLogo}
           iconSearch={props.iconSearch}
           size={60}
         />
         <div className="flex min-w-0 flex-col gap-0.5">
           <h1 className="disp m-0 truncate" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>
-            <Link href={`/o/${props.org.id}?view=overview`} className="hover:underline" title={`${props.org.name}: dashboards, products, resources and members`}>{props.org.name}</Link>
+            <Link href={props.entity?.href ?? `/o/${props.org.id}`} className="hover:underline">{props.entity?.name ?? props.org.name}</Link>
           </h1>
           {editing ? (
             <label className="flex items-center gap-2 text-[13px]" style={{ color: "var(--muted)" }}>
@@ -274,6 +278,7 @@ export function DashboardCanvas(props: Props) {
       </PageHeader>
 
       <PageBody>
+        {props.tabs}
         {props.banner}
 
         {sections.length === 0 && !editing && (

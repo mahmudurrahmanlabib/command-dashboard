@@ -1,13 +1,13 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { newId, schema, type Tx, type Database } from "@command/db";
-import type { AuthContext } from "./authz";
+import { visibleResourceCondition, type AuthContext } from "./authz";
 import { recordAudit } from "./audit";
 import { getResourcesByIds, listProducts, searchResources, type ResourceRow } from "./catalog";
 import { CommandError, notFound } from "./errors";
 import { getDomainExpiry, getHosting, getIssues, getUptime, type DomainExpiry, type Hosting, type Issues, type Uptime } from "./health";
 import { getActivityFeed } from "./activity";
 import { getAiOverview, type AiOverview } from "./ai";
-import { deriveKpis, FINANCIAL_KEYS, GROWTH_KEYS, OPERATIONAL_KEYS } from "./business";
+import { deriveKpis, FINANCIAL_KEYS, getBusinessProfile, GROWTH_KEYS, OPERATIONAL_KEYS } from "./business";
 import { getMeetingAnalytics, getUnifiedEvents, type MeetingAnalytics, type UnifiedEvent } from "./calendar";
 import { listIntegrations, type IntegrationView } from "./integrations";
 import { getMetricKpis, metricDefinition } from "./metrics";
@@ -15,6 +15,11 @@ import { isValidTimeZone } from "./tz";
 import { EMPTY_LAYOUT, layoutReferences, normalizeLayout, parseStoredLayout, type Layout, type LayoutInput } from "./layout";
 import { ensureDefaultWorkspace } from "./orgs";
 
+/**
+ * The dashboards people made. An organization's or product's Overview
+ * (overview_of) is not in this list: it opens from that organization's or
+ * product's page, never as "a dashboard" of its own.
+ */
 export async function listDashboards(db: Tx, ctx: AuthContext, organizationId?: string) {
   const ids = organizationId ? [organizationId].filter((o) => ctx.can("dashboard:read", o)) : ctx.orgIdsWith("dashboard:read");
   if (!ids.length) return [];
@@ -29,7 +34,7 @@ export async function listDashboards(db: Tx, ctx: AuthContext, organizationId?: 
       updatedAt: schema.dashboard.updatedAt,
     })
     .from(schema.dashboard)
-    .where(inArray(schema.dashboard.organizationId, ids))
+    .where(and(inArray(schema.dashboard.organizationId, ids), isNull(schema.dashboard.overviewOf)))
     .orderBy(schema.dashboard.title);
 }
 
@@ -117,7 +122,7 @@ export async function getDashboard(db: Tx, ctx: AuthContext, id: string, opts: {
     const counts = await db
       .select({ type: schema.resource.type, n: sql<number>`count(*)::int` })
       .from(schema.resource)
-      .where(eq(schema.resource.productId, p.id))
+      .where(and(eq(schema.resource.productId, p.id), visibleResourceCondition(ctx)))
       .groupBy(schema.resource.type);
     data.products[p.id] = { id: p.id, name: p.name, logo: p.logo, counts: Object.fromEntries(counts.map((c) => [c.type, c.n])) };
   }
@@ -135,6 +140,8 @@ export async function getDashboard(db: Tx, ctx: AuthContext, id: string, opts: {
   // A personal dashboard shows everything its owner connected; an organization's shows what's about it.
   const personal = !!settings?.personal;
   const timeZone = opts.timeZone && isValidTimeZone(opts.timeZone) ? opts.timeZone : "UTC";
+  // Money in the organization's own currency, the same everywhere it's shown.
+  const currency = await getBusinessProfile(db, ctx, row.organizationId).then((p) => p.currency, () => undefined);
   for (const w of layout.widgets) {
     if (w.type !== "resource-list" && w.type !== "hosts") continue;
     const hosts = w.type === "hosts";
@@ -169,19 +176,19 @@ export async function getDashboard(db: Tx, ctx: AuthContext, id: string, opts: {
           break;
         case "metric": {
           const key = cfg.metric!;
-          const kpis = await getMetricKpis(db, ctx, scope, { keys: [key], days: days ?? 30 });
+          const kpis = await getMetricKpis(db, ctx, scope, { keys: [key], days: days ?? 30, currency });
           const def = metricDefinition(key);
           const restricted = !kpis[key] && !!def?.sensitive && !ctx.can("finance:read", row.organizationId);
           data.extra[w.id] = { kpi: kpis[key] ?? null, reason: kpis[key] ? null : restricted ? "restricted" : "not_connected" } satisfies MetricWidgetData;
           break;
         }
         case "metric-chart": {
-          const kpis = await getMetricKpis(db, ctx, scope, { keys: cfg.metrics ?? [], days: days ?? 30 });
+          const kpis = await getMetricKpis(db, ctx, scope, { keys: cfg.metrics ?? [], days: days ?? 30, currency });
           data.extra[w.id] = { kpis: (cfg.metrics ?? []).map((k) => kpis[k] ?? null), keys: cfg.metrics ?? [], canSeeFinance: ctx.can("finance:read", row.organizationId) };
           break;
         }
         case "business-kpis": {
-          const kpis = deriveKpis(await getMetricKpis(db, ctx, scope, { keys: [...FINANCIAL_KEYS, ...GROWTH_KEYS, ...OPERATIONAL_KEYS], days: days ?? 30 }));
+          const kpis = deriveKpis(await getMetricKpis(db, ctx, scope, { keys: [...FINANCIAL_KEYS, ...GROWTH_KEYS, ...OPERATIONAL_KEYS], days: days ?? 30, currency }));
           data.extra[w.id] = { kpis, canSeeFinance: ctx.can("finance:read", row.organizationId), days: days ?? 30 };
           break;
         }
@@ -229,6 +236,8 @@ export async function getDashboard(db: Tx, ctx: AuthContext, id: string, opts: {
       description: row.description,
       revision: row.revision,
       updatedAt: row.updatedAt,
+      /** Set when this is an organization's or product's Overview: its id. */
+      overviewOf: row.overviewOf,
     },
     layout,
     data,

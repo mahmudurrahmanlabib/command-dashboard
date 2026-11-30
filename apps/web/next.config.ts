@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
     // The Businesses section is now Organizations; keep old links working.
     return [
       { source: "/businesses", destination: "/organizations", permanent: true },
-      { source: "/businesses/:orgId", destination: "/organizations/:orgId", permanent: true },
+      { source: "/businesses/:orgId", destination: "/o/:orgId", permanent: true },
     ];
   },
   async headers() {

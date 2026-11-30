@@ -3,7 +3,7 @@ import { MonitorSmartphoneIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucid
 import { getPeopleAndAccess, listOwnSessions, listPeople } from "@command/core";
 import { AddPersonButton, NewOrganizationButton } from "@/components/admin/manage";
 import { ConfigStatusChip, ConfigYaml } from "@/components/admin/config-yaml";
-import { EveryoneCard, MembersCard, PersonAvatar, RemovedCard } from "@/components/admin/people";
+import { EveryoneCard, PersonAvatar, RemovedCard } from "@/components/admin/people";
 import { AI_ACCESS_LABEL, describeDevice } from "@/components/admin/labels";
 import { Chip, Crumbs, NotchArrow, PageBody, PageHeader, PageTitle, SectionHead, Stat } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
@@ -40,7 +40,6 @@ export default async function SettingsPage() {
   const full = people.configAccess === "full";
   const admin = ctx.principal.isInstanceAdmin;
   const teams = people.organizations.filter((o) => !o.personal);
-  const addable = everyone_.filter((p) => !p.blocked).map((p) => ({ userId: p.userId, name: p.name, username: p.username }));
 
   return (
     <>
@@ -193,15 +192,25 @@ export default async function SettingsPage() {
             <div className={people.config ? "flex min-w-0 flex-[2_1_360px] flex-col gap-4" : "flex min-w-0 flex-1 flex-col gap-4"}>
               <div className={people.config ? "flex flex-col gap-4" : "grid gap-4"} style={people.config ? undefined : { gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 380px), 1fr))" }}>
                 {admin && <EveryoneCard people={everyone_} />}
-                {teams.map((o) => (
-                  <MembersCard
-                    key={o.organizationId}
-                    org={o}
-                    addable={ctx.can("member:manage", o.organizationId) ? addable : undefined}
-                    canRename={ctx.can("org:update", o.organizationId)}
-                    canReturn={admin}
-                  />
-                ))}
+                {teams.length > 0 && (
+                  <section className="card flex flex-col gap-1.5 p-5 sm:p-6" aria-labelledby="orgs-h">
+                    <h3 id="orgs-h" className="disp m-0 pb-1" style={{ fontSize: 20, fontWeight: 500 }}>Organizations</h3>
+                    <p className="m-0 pb-1" style={{ color: "var(--muted)", fontSize: 13 }}>Each organization’s members, name and details are on its own Settings tab.</p>
+                    <ul className="m-0 flex list-none flex-col p-0">
+                      {teams.map((o, i) => {
+                        const inCommand = o.inCommand.created || o.inCommand.details || o.inCommand.members;
+                        return (
+                          <li key={o.organizationId} className="flex items-center gap-3 py-2.5" style={i ? { borderTop: "1px solid var(--line)" } : undefined}>
+                            <EntityLogo name={o.name} logo={o.logo} size={30} />
+                            <Link href={`/o/${o.organizationId}/settings`} className="min-w-0 flex-1 truncate font-medium hover:underline">{o.name}</Link>
+                            <span style={{ color: "var(--faint)", fontSize: 12.5 }}>{o.members.length} member{o.members.length === 1 ? "" : "s"}</span>
+                            <Chip size="xs" tone={inCommand ? "hot" : "default"}>{inCommand ? "Managed in Command" : "From command.yaml"}</Chip>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                )}
                 <RemovedCard people={people.removed} />
               </div>
               <p className="m-0 px-1" style={{ color: "var(--muted)", fontSize: 13 }}>

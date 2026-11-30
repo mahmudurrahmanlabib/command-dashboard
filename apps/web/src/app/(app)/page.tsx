@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CalendarDaysIcon, PlugIcon } from "lucide-react";
-import { getDomainExpiry, getHosting, getIssues, getMeetingAnalytics, getOrgHealthRollup, getPendingByOrg, getResourceHealthContext, getUptime, listDashboards, listIntegrations } from "@command/core";
+import { getDomainExpiry, getHosting, getIssues, getMeetingAnalytics, getOrgHealthRollup, getPendingByOrg, getResourceHealthContext, getUptime, listIntegrations } from "@command/core";
 import { MeetingStatsCard } from "@/components/calendar/meeting-stats";
 import { Chip, PageBody, PageHeader, PageTitle, SectionHead, Stat, ago } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
@@ -20,14 +20,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const days = parseRange(range);
   const [{ ctx, db, orgs, summary }, timeZone] = await Promise.all([getShellData(), getViewerTimeZone()]);
 
-  const [expiry, uptime, issues, hosting, rollup, pending, dashboards, meetings, integrations] = await Promise.all([
+  const [expiry, uptime, issues, hosting, rollup, pending, meetings, integrations] = await Promise.all([
     getDomainExpiry(db, ctx, {}, { limit: 6 }),
     getUptime(db, ctx, {}, { days }),
     getIssues(db, ctx, {}, { days }),
     getHosting(db, ctx, {}),
     getOrgHealthRollup(db, ctx, { days }),
     getPendingByOrg(db, ctx),
-    listDashboards(db, ctx),
     getMeetingAnalytics(db, ctx, { timeZone }),
     listIntegrations(db, ctx),
   ]);
@@ -50,12 +49,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const teams = orgs.filter((o) => !o.personal);
   const card = (o: (typeof orgs)[number]) => {
     const counts = summary.orgs[o.id];
-    const first = dashboards.find((d) => d.organizationId === o.id);
     return (
       <OrgCard
         key={o.id}
         org={{ id: o.id, name: o.name, logo: o.logo, personal: o.personal }}
-        href={first ? `/d/${first.id}` : `/o/${o.id}`}
+        href={`/o/${o.id}`}
         resources={counts?.resources ?? 0}
         products={counts?.products ?? 0}
         health={rollup[o.id]}
@@ -80,7 +78,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </>
         }
       >
-        <PageTitle>Overview</PageTitle>
+        <PageTitle>Home</PageTitle>
         <Chip size="lg">{plural(teams.length, "organization")}</Chip>
       </PageHeader>
 

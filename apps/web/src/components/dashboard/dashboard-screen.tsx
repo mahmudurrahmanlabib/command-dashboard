@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import {
   CommandError,
   describeWidgetTypes,
@@ -36,7 +36,7 @@ function delta(n: number, anyPending: boolean) {
 
 /**
  * A dashboard with its editor, data and header. The dashboard page (/d/[id])
- * and the organization and product overviews (/organizations/[orgId]) render it.
+ * and the organization and product Overviews (/o/[orgId], /p/[productId]) render it.
  */
 export async function DashboardScreen({
   dashboardId,
@@ -46,8 +46,18 @@ export async function DashboardScreen({
   topBar,
   actions,
   subtitle,
+  tabs,
+  stats,
+  entity,
+  asDashboard,
 }: {
   dashboardId: string;
+  /** Opened as /d/[id]: an Overview goes to its organization's or product's page instead, its one address. */
+  asDashboard?: boolean;
+  tabs?: React.ReactNode;
+  /** Replaces the organization's Resources / Products / Rules counts (a product shows its own). */
+  stats?: React.ReactNode;
+  entity?: React.ComponentProps<typeof DashboardCanvas>["entity"];
   range?: string;
   /** Where the 7 / 30 / 90 days pills link. */
   path: string;
@@ -63,6 +73,7 @@ export async function DashboardScreen({
     throw e;
   });
   const orgId = d.dashboard.organizationId;
+  if (asDashboard && d.dashboard.overviewOf) redirect(d.dashboard.overviewOf === orgId ? `/o/${orgId}` : `/p/${d.dashboard.overviewOf}`);
   const org = orgs.find((o) => o.id === orgId);
   const { layout, data } = d;
   const firstRanged = layout.widgets.find((w) => RANGED.has(w.type));
@@ -119,6 +130,8 @@ export async function DashboardScreen({
         actions={actions}
         subtitle={subtitle}
         footer={footer}
+        tabs={tabs}
+        entity={entity}
         extras={{
           orgId,
           orgName,
@@ -131,7 +144,7 @@ export async function DashboardScreen({
           metricLabels: Object.fromEntries(METRICS.map((m) => [m.key, m.label])),
         }}
         stats={
-          <>
+          stats ?? <>
             <Stat value={counts.resources} badge={res.badge} tone={res.tone} label="Resources" />
             <Stat value={counts.products} badge={prd.badge} tone={prd.tone} label="Products" />
             <Stat value={counts.rules} badge={rul.badge} tone={rul.tone} label="Rules" />

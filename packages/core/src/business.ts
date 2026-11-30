@@ -9,23 +9,18 @@
  * are the same read model at two scopes. Nothing is computed from nothing:
  * a KPI without a source is null, and the page says what to connect.
  */
-import { and, asc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { schema, type Tx } from "@command/db";
 import { visibleResourceCondition, type AuthContext } from "./authz";
-import { getActivityFeed, type ActivityView } from "./activity";
 import { recordAudit } from "./audit";
-import { getUnifiedEvents, type UnifiedEvent } from "./calendar";
 import { getConnector } from "./connector-registry";
 import { CommandError, forbidden, notFound } from "./errors";
-import { getIssues, getUptime, type Issues, type Uptime } from "./health";
 import { getOrgHealthRollup } from "./home";
-import { getMetricKpis, listManualMetrics, type Kpi, type MetricScope } from "./metrics";
+import { getMetricKpis, type Kpi } from "./metrics";
 import { listOrganizations } from "./orgs";
 import { visibleConnectionCondition } from "./overview";
 import { isValidTimeZone } from "./tz";
-
-const DAY = 86_400_000;
 
 /* Profile ---------------------------------------------------------------------- */
 
@@ -182,7 +177,7 @@ export type BusinessCard = {
   failingSources: number;
 };
 
-/** Every organization the viewer can see, as business cards. Personal spaces only when they hold business data. */
+/** Every organization the viewer can see, as cards for the Organizations page: the same counts as each organization's own page. */
 export async function listBusinesses(db: Tx, ctx: AuthContext, opts: { days?: number } = {}): Promise<BusinessCard[]> {
   const days = opts.days ?? 30;
   const orgs = await listOrganizations(db, ctx);
@@ -198,11 +193,8 @@ export async function listBusinesses(db: Tx, ctx: AuthContext, opts: { days?: nu
   const cards: BusinessCard[] = [];
   for (const o of orgs) {
     const profile = readProfile(settings.find((s) => s.organizationId === o.id)?.business);
-    if (profile.listed === false) continue;
     const kpis = await getMetricKpis(db, ctx, { organizationId: o.id }, { keys: ["revenue", "mrr", "customers_total", "customers_active", "visitors"], days, currency: profile.currency });
     const owned = conns.filter((c) => c.owner === o.id && c.enabled && getConnector(c.provider)?.capabilities.some((cap) => cap === "metrics" || cap === "activity"));
-    const hasData = Object.keys(kpis).length > 0 || owned.length > 0;
-    if (o.personal && !hasData) continue;
     cards.push({
       id: o.id,
       name: o.name,
@@ -220,145 +212,6 @@ export async function listBusinesses(db: Tx, ctx: AuthContext, opts: { days?: nu
     });
   }
   return cards;
-}
-
-/* Overview ------------------------------------------------------------------------- */
-
-export type Deadline = { kind: "domain" | "renewal" | "certificate" | "meeting"; title: string; at: string; daysLeft: number; href: string };
-
-export type BusinessSource = { connectionId: string; name: string; provider: string; providerName: string; category: string; status: "healthy" | "failing" | "waiting" | "off"; lastSyncAt: Date | null; lastError: string | null; productId: string | null };
-
-export type BusinessOverview = {
-  organization: { id: string; name: string; logo: string | null; personal: boolean; role: string };
-  product: { id: string; name: string; logo: string | null } | null;
-  profile: BusinessProfile;
-  days: number;
-  canSeeFinance: boolean;
-  canWriteMetrics: boolean;
-  canEditProfile: boolean;
-  kpis: Record<string, Kpi>;
-  products: { id: string; name: string; logo: string | null; resources: number; mrr: Kpi | null; revenue: Kpi | null; visitors: Kpi | null }[];
-  uptime: Uptime;
-  issues: Issues;
-  deadlines: Deadline[];
-  activity: ActivityView[];
-  meetings: { upcoming: UnifiedEvent[]; count: number; hours: number };
-  ai: { cost: Kpi | null; requests: Kpi | null };
-  sources: BusinessSource[];
-  manual: Awaited<ReturnType<typeof listManualMetrics>>;
-};
-
-function sourceStatus(c: { enabled: boolean; lastError: string | null; lastSyncAt: Date | null }): BusinessSource["status"] {
-  if (!c.enabled) return "off";
-  if (c.lastError) return "failing";
-  return c.lastSyncAt ? "healthy" : "waiting";
-}
-
-/** Everything on a business (or product) overview, filtered to what the viewer may see. */
-export async function getBusinessOverview(
-  db: Tx,
-  ctx: AuthContext,
-  opts: { organizationId: string; productId?: string; days?: number; timeZone?: string; now?: Date },
-): Promise<BusinessOverview> {
-  const days = opts.days ?? 30;
-  const now = opts.now ?? new Date();
-  const orgs = await listOrganizations(db, ctx);
-  const org = orgs.find((o) => o.id === opts.organizationId);
-  if (!org || !ctx.can("resource:read", org.id)) throw notFound("Organization");
-  let product: BusinessOverview["product"] = null;
-  if (opts.productId) {
-    const [p] = await db.select().from(schema.product).where(eq(schema.product.id, opts.productId));
-    if (!p || p.organizationId !== org.id) throw notFound("Product");
-    product = { id: p.id, name: p.name, logo: p.icon };
-  }
-  const profile = await getBusinessProfile(db, ctx, org.id);
-  const scope: MetricScope = { organizationId: org.id, productId: product?.id };
-  const healthScope = { organizationId: org.id, productId: product?.id };
-
-  const [baseKpis, aiKpis, uptime, issues, activity, productRows, manual, conns] = await Promise.all([
-    getMetricKpis(db, ctx, scope, { keys: [...FINANCIAL_KEYS, ...GROWTH_KEYS, ...OPERATIONAL_KEYS], days, currency: profile.currency, now }),
-    getMetricKpis(db, ctx, scope, { keys: ["ai_cost", "ai_requests"], days, currency: "USD", now }),
-    getUptime(db, ctx, healthScope, { days: Math.min(90, days) }),
-    getIssues(db, ctx, healthScope, { days: Math.min(30, days) }),
-    getActivityFeed(db, ctx, { organizationId: org.id, productId: product?.id, limit: 25 }),
-    product
-      ? Promise.resolve([] as { id: string; name: string; icon: string | null; resources: number }[])
-      : db
-          .select({ id: schema.product.id, name: schema.product.name, icon: schema.product.icon, resources: sql<number>`(select count(*)::int from "resource" where "resource"."product_id" = "product"."id")` })
-          .from(schema.product)
-          .where(eq(schema.product.organizationId, org.id))
-          .orderBy(asc(schema.product.name)),
-    listManualMetrics(db, ctx, scope),
-    db.select().from(schema.connection).where(and(visibleConnectionCondition(ctx), eq(schema.connection.ownerOrganizationId, org.id))),
-  ]);
-  const kpis = deriveKpis(baseKpis);
-
-  const products: BusinessOverview["products"] = [];
-  for (const p of productRows.slice(0, 30)) {
-    const pk = await getMetricKpis(db, ctx, { organizationId: org.id, productId: p.id }, { keys: ["mrr", "revenue", "visitors"], days, currency: profile.currency, now });
-    products.push({ id: p.id, name: p.name, logo: p.icon, resources: p.resources, mrr: pk.mrr ?? null, revenue: pk.revenue ?? null, visitors: pk.visitors ?? null });
-  }
-
-  // Deadlines: what lapses in the next 60 days (domains, certificates, renewals).
-  const expiring = await db
-    .select({ id: schema.resource.id, name: schema.resource.displayName, type: schema.resource.type, expiresAt: schema.resource.expiresAt })
-    .from(schema.resource)
-    .where(
-      and(
-        visibleResourceCondition(ctx),
-        eq(schema.resource.organizationId, org.id),
-        product ? eq(schema.resource.productId, product.id) : undefined,
-        eq(schema.resource.status, "active"),
-        isNotNull(schema.resource.expiresAt),
-        gte(schema.resource.expiresAt, new Date(now.getTime() - 7 * DAY)),
-        lte(schema.resource.expiresAt, new Date(now.getTime() + 60 * DAY)),
-      ),
-    )
-    .orderBy(asc(schema.resource.expiresAt))
-    .limit(12);
-  const deadlines: Deadline[] = expiring.map((r) => ({
-    kind: r.type === "domain" ? "domain" : r.type === "monitor" ? "certificate" : "renewal",
-    title: r.type === "domain" ? `${r.name} expires` : r.type === "monitor" ? `${r.name}: certificate expires` : `${r.name} renews`,
-    at: r.expiresAt!.toISOString(),
-    daysLeft: Math.floor((r.expiresAt!.getTime() - now.getTime()) / DAY),
-    href: `/r/${r.id}`,
-  }));
-
-  let meetings: BusinessOverview["meetings"] = { upcoming: [], count: 0, hours: 0 };
-  try {
-    const { events } = await getUnifiedEvents(db, ctx, { from: now, to: new Date(now.getTime() + 7 * DAY), organizationId: org.id, productId: product?.id });
-    const list = events.filter((e) => e.isMeeting);
-    meetings = { upcoming: list.slice(0, 8), count: list.length, hours: Math.round(list.reduce((n, e) => n + (Date.parse(e.endsAt) - Date.parse(e.startsAt)) / 3_600_000, 0) * 10) / 10 };
-  } catch {
-    // Calendars fail on their own; the rest of the overview still shows.
-  }
-
-  const sources: BusinessSource[] = conns
-    .filter((c) => !product || c.productId === product.id || c.productId === null)
-    .map((c) => {
-      const def = getConnector(c.provider);
-      return { connectionId: c.id, name: c.name, provider: c.provider, providerName: def?.displayName ?? c.provider, category: def?.category ?? "other", status: sourceStatus(c), lastSyncAt: c.lastSyncAt, lastError: c.lastError, productId: c.productId };
-    });
-
-  return {
-    organization: { id: org.id, name: org.name, logo: org.logo, personal: org.personal, role: org.role },
-    product,
-    profile,
-    days,
-    canSeeFinance: ctx.can("finance:read", org.id),
-    canWriteMetrics: ctx.can("metrics:write", org.id),
-    canEditProfile: ctx.principal.via !== "mcp" && ctx.can("org:update", org.id),
-    kpis,
-    products,
-    uptime,
-    issues,
-    deadlines,
-    activity,
-    meetings,
-    ai: { cost: aiKpis.ai_cost ?? null, requests: aiKpis.ai_requests ?? null },
-    sources,
-    manual,
-  };
 }
 
 export function assertBusinessScope(ctx: AuthContext, organizationId: string) {

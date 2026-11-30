@@ -5,16 +5,18 @@ import { Crumbs, PageBody, PageHeader, PageTitle, Stat } from "@/components/cmd/
 import { ResourceTable } from "@/components/catalog/resource-table";
 import { TYPE_ORDER, TYPE_PLURAL } from "@/components/catalog/resource-facts";
 import { OrgScope } from "@/components/shell/org-scope";
+import { OrgTabs } from "@/components/shell/org-tabs";
 import { TopBar } from "@/components/shell/top-bar";
-import { getCurrentOrgId, getShellData } from "@/lib/shell-data";
+import { getOrgFilter, getShellData } from "@/lib/shell-data";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Resources" };
 
-type Params = { type?: string; status?: string; q?: string };
+type Params = { org?: string; type?: string; status?: string; q?: string };
 
 function href(p: Params) {
   const sp = new URLSearchParams();
+  if (p.org) sp.set("org", p.org);
   if (p.type) sp.set("type", p.type);
   if (p.status) sp.set("status", p.status);
   if (p.q) sp.set("q", p.q);
@@ -38,7 +40,7 @@ export default async function ResourcesPage({ searchParams }: { searchParams: Pr
   const status = one(raw.status) === "active" || one(raw.status) === "missing" ? (one(raw.status) as "active" | "missing") : undefined;
   const q = one(raw.q)?.slice(0, 200);
 
-  const [{ ctx, db, orgs }, orgId] = await Promise.all([getShellData(), getCurrentOrgId()]);
+  const [{ ctx, db, orgs }, orgId] = await Promise.all([getShellData(), getOrgFilter(raw)]);
   const [data, products] = await Promise.all([
     listCatalogResources(db, ctx, { organizationId: orgId ?? undefined, type: type as never, status, query: q }),
     listProducts(db, ctx, orgId ?? undefined),
@@ -47,7 +49,7 @@ export default async function ResourcesPage({ searchParams }: { searchParams: Pr
   const where = { orgs: Object.fromEntries(orgs.map((o) => [o.id, o.name])), products: Object.fromEntries(products.map((p) => [p.id, p.name])) };
   const types = TYPE_ORDER.filter((t) => data.byType[t]);
   const allTypes = Object.values(data.byType).reduce((n, v) => n + v, 0);
-  const current: Params = { type, status, q };
+  const current: Params = { org: orgId ?? undefined, type, status, q };
   const filtered = !!(type || status || q);
 
   return (
@@ -70,6 +72,7 @@ export default async function ResourcesPage({ searchParams }: { searchParams: Pr
       </PageHeader>
 
       <PageBody className="gap-5">
+        {org && <OrgTabs org={org} active="resources" showAllHref={href({ ...current, org: undefined })} />}
         <div className="flex flex-col gap-3">
           <form role="search" action="/resources" className="flex flex-wrap items-center gap-2.5">
             <label
@@ -87,6 +90,7 @@ export default async function ResourcesPage({ searchParams }: { searchParams: Pr
                 style={{ font: "inherit", color: "var(--text)" }}
               />
             </label>
+            {orgId && <input type="hidden" name="org" value={orgId} />}
             {type && <input type="hidden" name="type" value={type} />}
             {status && <input type="hidden" name="status" value={status} />}
             <button type="submit" className="pill">
