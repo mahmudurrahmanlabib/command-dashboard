@@ -7,9 +7,10 @@ import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { CopyField } from "@/components/copy-field";
 import { EntityLogo } from "@/components/logo";
 import { OrgScope } from "@/components/shell/org-scope";
+import { OrgFilterChip } from "@/components/shell/org-tabs";
 import { TopBar } from "@/components/shell/top-bar";
 import { Step, Steps } from "@/components/admin/steps";
-import { getCurrentOrgId, getShellData } from "@/lib/shell-data";
+import { getOrgFilter, getShellData } from "@/lib/shell-data";
 
 export const metadata = { title: "Rules" };
 
@@ -17,8 +18,8 @@ const RULES_PROMPT = "Look at my unassigned resources in Command and propose rul
 
 const TYPE_LABEL: Record<string, string> = { domain: "domains", container: "containers", application: "applications", server: "servers" };
 
-export default async function RulesPage() {
-  const [{ ctx, db, orgs }, orgId] = await Promise.all([getShellData(), getCurrentOrgId()]);
+export default async function RulesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [{ ctx, db, orgs }, orgId] = await Promise.all([getShellData(), searchParams.then(getOrgFilter)]);
   const org = orgs.find((o) => o.id === orgId) ?? null;
   const { rules, canRun } = await listRuleDetails(db, ctx, org?.id);
   const enabled = rules.filter((r) => r.enabled).length;
@@ -49,6 +50,7 @@ export default async function RulesPage() {
       </PageHeader>
 
       <PageBody>
+        {org && <OrgFilterChip org={org} clearHref="/rules" />}
         <div className="flex flex-wrap items-start gap-5">
           <section aria-labelledby="rules-h" className="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

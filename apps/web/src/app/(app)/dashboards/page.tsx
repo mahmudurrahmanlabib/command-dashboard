@@ -5,13 +5,14 @@ import { DashboardCard } from "@/components/dashboard/dashboard-card";
 import { CreateDashboardButton } from "@/components/forms/org-forms";
 import { EntityLogo } from "@/components/logo";
 import { OrgScope } from "@/components/shell/org-scope";
+import { OrgTabs } from "@/components/shell/org-tabs";
 import { TopBar } from "@/components/shell/top-bar";
-import { getCurrentOrgId, getShellData } from "@/lib/shell-data";
+import { getOrgFilter, getShellData } from "@/lib/shell-data";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export default async function DashboardsPage() {
-  const [{ ctx, db, session, orgs }, currentOrgId] = await Promise.all([getShellData(), getCurrentOrgId()]);
+export default async function DashboardsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [{ ctx, db, session, orgs }, currentOrgId] = await Promise.all([getShellData(), searchParams.then(getOrgFilter)]);
   const [dashboards, rollup, pending] = await Promise.all([
     listDashboardSummaries(db, ctx, currentOrgId ?? undefined),
     getOrgHealthRollup(db, ctx),
@@ -29,7 +30,7 @@ export default async function DashboardsPage() {
     <>
       <OrgScope orgId={currentOrgId} />
       <TopBar>
-        <Crumbs items={[{ label: current?.name ?? "All organizations", href: current ? `/o/${current.id}?view=overview` : "/" }, { label: "Dashboards" }]} />
+        <Crumbs items={[current ? { label: current.name, href: `/o/${current.id}` } : { label: "All organizations" }, { label: "Dashboards" }]} />
       </TopBar>
       <PageHeader
         stats={
@@ -48,6 +49,7 @@ export default async function DashboardsPage() {
       </PageHeader>
 
       <PageBody>
+        {current && <OrgTabs org={current} active="dashboards" showAllHref="/dashboards" />}
         {groups.length === 0 && (
           <div className="card p-10 text-center">
             <p className="disp m-0 text-xl" style={{ fontWeight: 500 }}>No dashboards to show</p>
@@ -64,7 +66,7 @@ export default async function DashboardsPage() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <h2 id={`g-${o.id}`} className="shead" style={{ paddingLeft: 8 }}>
                   <EntityLogo name={o.name} logo={o.logo} size={30} />
-                  <Link href={`/o/${o.id}?view=overview`} className="hover:underline">{o.name}</Link>
+                  <Link href={`/o/${o.id}`} className="hover:underline">{o.name}</Link>
                   <b>{list.length}</b>
                 </h2>
                 {h?.uptimePct != null && <Chip tone={h.uptimePct >= 99.5 ? "ok" : h.uptimePct >= 98 ? "warn" : "bad"}>{h.uptimePct.toFixed(2)}% up</Chip>}
@@ -100,7 +102,7 @@ export default async function DashboardsPage() {
                   <div key={o.id} className="flex flex-col items-start gap-3 p-5" style={{ minHeight: 196, borderRadius: 22, border: "1.5px dashed var(--line2)" }}>
                     <span className="flex items-center gap-2.5">
                       <EntityLogo name={o.name} logo={o.logo} size={36} />
-                      <Link href={`/o/${o.id}?view=overview`} className="disp hover:underline" style={{ fontSize: 20, fontWeight: 500 }}>{o.name}</Link>
+                      <Link href={`/o/${o.id}`} className="disp hover:underline" style={{ fontSize: 20, fontWeight: 500 }}>{o.name}</Link>
                     </span>
                     <span className="text-[13px]" style={{ color: "var(--muted)" }}>
                       {canCreate ? "Start from a template built from this organization's catalog, or ask your AI to design one." : "Someone who can edit dashboards in this organization can create one."}

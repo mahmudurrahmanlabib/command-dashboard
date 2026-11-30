@@ -11,8 +11,10 @@ import { getViewerTimeZone } from "@/lib/viewer-tz";
 
 export const metadata = { title: "Meeting insights" };
 
-export default async function MeetingInsightsPage({ searchParams }: { searchParams: Promise<{ business?: string }> }) {
-  const { business } = await searchParams;
+export default async function MeetingInsightsPage({ searchParams }: { searchParams: Promise<{ org?: string; business?: string }> }) {
+  const sp = await searchParams;
+  // ?business= is the old name of ?org=.
+  const business = sp.org ?? sp.business;
   const { ctx, db } = await getShellData();
   const timeZone = await getViewerTimeZone();
   const orgs = await listOrganizations(db, ctx);
@@ -42,7 +44,7 @@ export default async function MeetingInsightsPage({ searchParams }: { searchPara
         <nav aria-label="Organization" className="flex flex-wrap items-center gap-1.5">
           <Link href="/calendar/insights" className={`pill sm ${!org ? "solid" : ""}`}>All calendars</Link>
           {orgs.map((o) => (
-            <Link key={o.id} href={`/calendar/insights?business=${o.id}`} className={`pill sm ${org?.id === o.id ? "solid" : ""}`}>{o.personal ? "Personal" : o.name}</Link>
+            <Link key={o.id} href={`/calendar/insights?org=${o.id}`} className={`pill sm ${org?.id === o.id ? "solid" : ""}`}>{o.personal ? "Personal" : o.name}</Link>
           ))}
           <span className="ml-auto text-[12.5px]" style={{ color: "var(--faint)" }}>
             {a.calendars} calendar{a.calendars === 1 ? "" : "s"} · times in {a.timeZone.replace(/_/g, " ")}

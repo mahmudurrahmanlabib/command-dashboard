@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createDb, schema, type Database } from "@command/db";
-import { AuthContext, ensureOverviewDashboard, getDashboard, saveDashboardLayout, type Principal } from "../src/index";
+import { AuthContext, createDashboard, ensureOverviewDashboard, getDashboard, getNavSummary, listDashboards, saveDashboardLayout, type Principal } from "../src/index";
 import { WIDGETS } from "../src/widgets";
 import { TEST_DB_URL } from "./setup";
 
@@ -85,6 +85,18 @@ describe("organization overview dashboards", () => {
     expect(after.layout.widgets).toHaveLength(1);
     expect((after.layout.widgets[0]!.config as { kpis: string[] }).kpis).toEqual(["mrr", "support_tickets_open"]);
     expect(Object.keys(after.data.extra[money.id] as object)).toContain("kpis");
+  });
+
+  it("keeps overviews out of the dashboards list and counts, and says what they are", async () => {
+    const owner = await ctxOf(ids.owner);
+    const overview = await ensureOverviewDashboard(db, owner, { organizationId: ids.org });
+    const made = await createDashboard(db, owner, { organizationId: ids.org, title: "Ops", template: "blank" });
+    const listed = (await listDashboards(db, owner, ids.org)).map((d) => d.id);
+    expect(listed).toContain(made);
+    expect(listed).not.toContain(overview);
+    expect((await getNavSummary(db, owner)).orgs[ids.org]!.dashboards).toBe(1);
+    expect((await getDashboard(db, owner, overview)).dashboard.overviewOf).toBe(ids.org);
+    expect((await getDashboard(db, owner, made)).dashboard.overviewOf).toBeNull();
   });
 
   it("refuses KPI keys that don't exist, and people outside the organization", async () => {

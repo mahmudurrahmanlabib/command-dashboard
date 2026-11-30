@@ -235,7 +235,7 @@ export async function getOrganizingContext(db: Tx, ctx: AuthContext) {
     listProducts(db, ctx),
     orgIds.length
       ? db
-          .select({ id: schema.dashboard.id, organizationId: schema.dashboard.organizationId, title: schema.dashboard.title, revision: schema.dashboard.revision })
+          .select({ id: schema.dashboard.id, organizationId: schema.dashboard.organizationId, title: schema.dashboard.title, revision: schema.dashboard.revision, overviewOf: schema.dashboard.overviewOf })
           .from(schema.dashboard)
           .where(inArray(schema.dashboard.organizationId, ctx.orgIdsWith("dashboard:read").length ? ctx.orgIdsWith("dashboard:read") : ["__none__"]))
       : [],

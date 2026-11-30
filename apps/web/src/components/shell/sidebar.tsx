@@ -34,7 +34,7 @@ import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { EntityLogo } from "@/components/logo";
 import { PersonalMark } from "@/components/shell/personal-mark";
 import { openSearch } from "@/components/shell/search-dialog";
-import { useOrgScope, writeOrgCookie } from "@/components/shell/org-scope";
+import { useOrgScope } from "@/components/shell/org-scope";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -76,8 +76,8 @@ function useNav(props: SidebarProps, counts: OrgCounts) {
       items: [
         { href: "/", label: "Home", icon: HouseIcon, match: (p) => p === "/" },
         { href: "/calendar", label: "Calendar", icon: CalendarDaysIcon, match: (p) => p.startsWith("/calendar") },
-        { href: "/dashboards", label: "Dashboards", icon: LayoutDashboardIcon, match: (p) => /^\/(dashboards|d|o)(\/|$)/.test(p), count: counts.dashboards },
-        { href: "/organizations", label: "Organizations", icon: Building2Icon, match: (p) => p.startsWith("/organizations") },
+        { href: "/dashboards", label: "Dashboards", icon: LayoutDashboardIcon, match: (p) => /^\/(dashboards|d)(\/|$)/.test(p), count: counts.dashboards },
+        { href: "/organizations", label: "Organizations", icon: Building2Icon, match: (p) => /^\/(organizations|o)(\/|$)/.test(p) },
         { href: "/products", label: "Products", icon: PackageIcon, match: (p) => /^\/(products|p)(\/|$)/.test(p), count: counts.products },
         { href: "/resources", label: "Resources", icon: LayersIcon, match: (p) => /^\/(resources|r)(\/|$)/.test(p), count: counts.resources },
         { href: "/ai", label: "AI", icon: BotIcon, match: (p) => p === "/ai" || p.startsWith("/ai/") },
@@ -119,7 +119,6 @@ function OrgSwitcher({ orgs, current, compact }: { orgs: ShellOrg[]; current: Sh
   const { setOrgId } = useOrgScope();
   const go = (org: ShellOrg | null) => {
     setOrgId(org?.id ?? null);
-    writeOrgCookie(org?.id ?? null);
     router.push(org ? `/o/${org.id}` : "/");
   };
   const mine = orgs.find((o) => o.personal) ?? null;
@@ -234,7 +233,8 @@ export function Sidebar(props: SidebarProps) {
   const [collapsed, setCollapsed] = useState(props.initialCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   const current = props.orgs.find((o) => o.id === orgId) ?? null;
-  const counts = current?.counts ?? props.all;
+  // The sidebar's lists show everything, so their counts do too. An organization's own lists are its page's tabs.
+  const counts = props.all;
   const groups = useNav(props, counts);
 
   useEffect(() => setMobileOpen(false), [pathname]);

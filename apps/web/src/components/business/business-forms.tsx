@@ -48,8 +48,8 @@ export function EditBusinessButton({ organizationId, name, profile }: { organiza
   const { pending, run } = useRun();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <button type="button" className="pill" onClick={() => setOpen(true)}><PencilIcon aria-hidden="true" />Organization settings</button>
-      <Frame title={`${name} settings`} description="Used for financial numbers and the organization overview. Names and members are managed in Settings.">
+      <button type="button" className="pill" onClick={() => setOpen(true)}><PencilIcon aria-hidden="true" />Edit details</button>
+      <Frame title={`${name} details`} description="The currency is used for every money figure about this organization. Its name and members are under Members on this page.">
         <form
           className="flex flex-col gap-4"
           action={(fd) =>
@@ -61,7 +61,6 @@ export function EditBusinessButton({ organizationId, name, profile }: { organiza
                   description: String(fd.get("description") ?? "").trim() || undefined,
                   stage: (String(fd.get("stage") ?? "") || undefined) as never,
                   timeZone: String(fd.get("timeZone") ?? "").trim() || undefined,
-                  listed: fd.get("listed") === "on",
                 }),
               () => {
                 setOpen(false);
@@ -83,13 +82,6 @@ export function EditBusinessButton({ organizationId, name, profile }: { organiza
           <Field id="bp-website" label="Website (optional)"><input id="bp-website" name="website" type="url" className="inp" defaultValue={profile.website ?? ""} placeholder="https://example.com" /></Field>
           <Field id="bp-tz" label="Time zone (optional)"><input id="bp-tz" name="timeZone" className="inp mono" defaultValue={profile.timeZone ?? ""} placeholder="Asia/Dhaka" /></Field>
           <Field id="bp-desc" label="What it does (optional)"><textarea id="bp-desc" name="description" rows={3} maxLength={500} className="inp" style={{ height: "auto", padding: "10px 14px" }} defaultValue={profile.description ?? ""} /></Field>
-          <label className="flex cursor-pointer items-start gap-3 rounded-[14px] p-3" style={{ background: "var(--card2)" }}>
-            <input type="checkbox" name="listed" defaultChecked={profile.listed !== false} className="mt-1 size-4 accent-[var(--orange)]" />
-            <span className="flex flex-col">
-              <span className="font-medium">Show among Organizations</span>
-              <span style={{ color: "var(--faint)", fontSize: 12.5 }}>Turn off to hide it from the Organizations page.</span>
-            </span>
-          </label>
           <Actions pending={pending} label="Save" busy="Saving…" />
         </form>
       </Frame>

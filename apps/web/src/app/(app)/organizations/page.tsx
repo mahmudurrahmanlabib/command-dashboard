@@ -30,7 +30,7 @@ function Figure({ label, kpi, restricted }: { label: string; kpi: { value: numbe
   );
 }
 
-export default async function BusinessesPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
+export default async function OrganizationsPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   const { range } = await searchParams;
   const days = parseRange(range);
   const { ctx, db } = await getShellData();
@@ -58,8 +58,8 @@ export default async function BusinessesPage({ searchParams }: { searchParams: P
       <PageBody>
         <section aria-labelledby="biz-h" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <SectionHead id="biz-h" count={businesses.length}>Portfolio</SectionHead>
-            <span className="text-[13px]" style={{ color: "var(--muted)" }}>Each organization with its products under it</span>
+            <SectionHead id="biz-h" count={businesses.length}>All organizations</SectionHead>
+            <span className="text-[13px]" style={{ color: "var(--muted)" }}>Open one for its overview, dashboards, products, resources and settings</span>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <RangePills days={days} path="/organizations" />
               {ctx.principal.isInstanceAdmin && <NewOrganizationButton />}
@@ -73,14 +73,14 @@ export default async function BusinessesPage({ searchParams }: { searchParams: P
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {businesses.map((b) => (
-                <Link key={b.id} href={`/organizations/${b.id}?range=${days}`} className="nc flex flex-col gap-4 p-[18px]" style={{ minHeight: 230 }}>
+                <Link key={b.id} href={`/o/${b.id}?range=${days}`} className="nc flex flex-col gap-4 p-[18px]" style={{ minHeight: 230 }}>
                   <NotchArrow />
                   <span className="flex items-center gap-3 pr-12">
                     {b.personal && !b.logo ? <PersonalMark size={44} /> : <EntityLogo name={b.name} logo={b.logo} size={44} />}
                     <span className="flex min-w-0 flex-col">
-                      <span className="disp truncate" style={{ fontSize: 20, fontWeight: 500 }}>{b.name}</span>
+                      <span className="disp truncate" style={{ fontSize: 20, fontWeight: 500 }}>{b.personal ? "Personal" : b.name}</span>
                       <span className="truncate" style={{ fontSize: 12.5, color: "var(--faint)" }}>
-                        {[b.profile.stage ? b.profile.stage[0]!.toUpperCase() + b.profile.stage.slice(1) : null, `${b.products} product${b.products === 1 ? "" : "s"}`, `${b.sources} source${b.sources === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+                        {[b.profile.stage ? b.profile.stage[0]!.toUpperCase() + b.profile.stage.slice(1) : null, `${b.products} product${b.products === 1 ? "" : "s"}`, `${b.resources} resource${b.resources === 1 ? "" : "s"}`, `${b.sources} source${b.sources === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
                       </span>
                     </span>
                   </span>

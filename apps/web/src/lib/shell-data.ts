@@ -1,8 +1,6 @@
 import "server-only";
-import { cookies } from "next/headers";
 import { cache } from "react";
 import { getIssues, getNavSummary, listOrganizations } from "@command/core";
-import { ORG_COOKIE } from "@/lib/ui-prefs";
 import { requireContext } from "@/lib/session";
 
 /**
@@ -20,13 +18,14 @@ export const getShellData = cache(async () => {
 });
 
 /**
- * The organization the viewer is working in (cookie), if they can still see it.
- * List pages use it as their default filter.
+ * The organization a list is filtered to: `?org=` in its address, if the
+ * viewer can see it. Nothing else filters a list, so what you see is what the
+ * address says, and the page shows it.
  */
-export const getCurrentOrgId = cache(async (): Promise<string | null> => {
-  const raw = (await cookies()).get(ORG_COOKIE)?.value;
-  if (!raw) return null;
+export async function getOrgFilter(params: Record<string, string | string[] | undefined>): Promise<string | null> {
+  const raw = params.org;
+  const id = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  if (!id) return null;
   const { orgs } = await getShellData();
-  const id = decodeURIComponent(raw);
   return orgs.some((o) => o.id === id) ? id : null;
-});
+}

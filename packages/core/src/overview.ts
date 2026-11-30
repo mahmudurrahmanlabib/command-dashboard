@@ -103,7 +103,7 @@ export async function getNavSummary(db: Tx, ctx: AuthContext): Promise<NavSummar
       ? db
           .select({ orgId: schema.dashboard.organizationId, n: count() })
           .from(schema.dashboard)
-          .where(inArray(schema.dashboard.organizationId, dashOrgs))
+          .where(and(inArray(schema.dashboard.organizationId, dashOrgs), isNull(schema.dashboard.overviewOf)))
           .groupBy(schema.dashboard.organizationId)
       : [],
     resOrgs.length
