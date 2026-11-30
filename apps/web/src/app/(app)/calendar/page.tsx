@@ -2,7 +2,6 @@ import { getUnifiedEvents, listOrganizations, listProducts } from "@command/core
 import { addDays, isValidTimeZone, startOfMonth, startOfWeek, startOfZonedDay, zonedDay } from "@command/core/tz";
 import { CalendarView, type CalendarViewKind } from "@/components/calendar/calendar-view";
 import { Chip, PageBody, PageHeader, PageTitle, Stat } from "@/components/cmd/primitives";
-import { OrgScope } from "@/components/shell/org-scope";
 import { TodayDate, TopBar } from "@/components/shell/top-bar";
 import { getShellData } from "@/lib/shell-data";
 import { getViewerTimeZone } from "@/lib/viewer-tz";
@@ -44,7 +43,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <OrgScope orgId={null} />
       <TopBar>
         <TodayDate />
       </TopBar>

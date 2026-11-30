@@ -6,7 +6,6 @@ import { Step, Steps } from "@/components/admin/steps";
 import { Chip, Crumbs, PageBody, PageHeader, PageTitle, SectionHead, Stat, ago, hhmm } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { EntityLogo } from "@/components/logo";
-import { OrgScope } from "@/components/shell/org-scope";
 import { OrgFilterChip } from "@/components/shell/org-tabs";
 import { TopBar } from "@/components/shell/top-bar";
 import { env } from "@/lib/env";
@@ -56,7 +55,6 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <OrgScope orgId={org?.id ?? null} />
       <TopBar>
         <Crumbs items={org ? [{ label: org.name, href: `/o/${org.id}` }, { label: "Connections" }] : [{ label: "Admin" }, { label: "Connections" }]} />
       </TopBar>

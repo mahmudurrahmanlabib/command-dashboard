@@ -2,12 +2,14 @@ import { listProducts } from "@command/core";
 import { ago } from "@/components/cmd/primitives";
 import type { AddTarget } from "@/components/forms/org-forms";
 import { CustomizeMenu } from "@/components/shell/customize";
+import { OrgPicker } from "@/components/shell/org-picker";
 import { AccountMenu, NotificationsButton, type Notice } from "@/components/shell/top-bar-actions";
 import { getShellData } from "@/lib/shell-data";
 
 /**
- * The row above every page: page-specific content on the left (a breadcrumb,
- * the date, or the Today strip), notifications and the account menu on the right.
+ * The row above every page: the organization picker and page-specific content
+ * on the left (a breadcrumb, the date, or the Today strip), notifications and
+ * the account menu on the right.
  */
 export async function TopBar({ children }: { children?: React.ReactNode }) {
   const { ctx, db, session, orgs, summary, issues } = await getShellData();
@@ -43,7 +45,10 @@ export async function TopBar({ children }: { children?: React.ReactNode }) {
   const u = session.user as { name: string; email: string; username?: string | null; displayUsername?: string | null; role?: string | null };
   return (
     <div className="flex flex-wrap items-center gap-3 pl-14 pr-[14px] pt-1.5 md:pl-[14px]">
-      <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <OrgPicker orgs={orgs.map((o) => ({ id: o.id, name: o.name, logo: o.logo, role: o.role, personal: o.personal }))} />
+        {children}
+      </div>
       <div className="ml-auto flex items-center gap-2.5">
         {canCustomize && <CustomizeMenu addTargets={addTargets} />}
         <NotificationsButton notices={notices} />

@@ -62,7 +62,7 @@ export default async function ResourcePage({ params }: { params: Promise<{ resou
 
   return (
     <>
-      <OrgScope orgId={org?.id ?? null} />
+      {org && <OrgScope orgId={org.id} />}
       <TopBar>
         <Crumbs
           items={[

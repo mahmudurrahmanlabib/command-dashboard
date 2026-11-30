@@ -479,30 +479,44 @@ export async function listDashboardVersions(db: Tx, ctx: AuthContext, dashboardI
 /**
  * The starting layout of an organization's (or one product's) overview page.
  * Each group of numbers is its own widget, so people keep what they use and
- * remove, resize, reorder or add the rest.
+ * remove, resize, reorder or add the rest. The page lists the products and
+ * resources under the dashboard, so the layout doesn't repeat them. A personal
+ * space starts from its health and schedule, not a company's money and growth.
  */
-export function overviewLayout(products: { id: string; name: string }[], productId?: string): LayoutInput {
-  const p = productId ? { productId } : {};
-  const sections = [{ title: "Money" }, { title: "Growth" }, { title: "Operations" }, ...(!productId && products.length ? [{ title: "Products" }] : []), { title: "Schedule and activity" }];
-  const widgets: LayoutInput["widgets"] = [
-    { section: "Money", type: "business-kpis", title: "Money", config: { kpis: ["revenue", "mrr", "arr", "profit"], days: 30, ...p }, position: { x: 0, y: 0, w: 12, h: 2 } },
-    { section: "Money", type: "metric-chart", title: "Money in and out", config: { metrics: ["revenue", "net_revenue", "expenses"], days: 30, ...p }, position: { x: 0, y: 2, w: 12, h: 5 } },
-    { section: "Growth", type: "business-kpis", title: "Growth", config: { kpis: ["customers_total", "customers_new", "churn_rate", "visitors"], days: 30, ...p }, position: { x: 0, y: 0, w: 12, h: 2 } },
-    { section: "Growth", type: "metric-chart", title: "Traffic", config: { metrics: ["visitors", "sessions"], days: 30, ...p }, position: { x: 0, y: 2, w: 6, h: 5 } },
-    { section: "Growth", type: "metric-chart", title: "New customers", config: { metrics: ["customers_new"], days: 30, ...p }, position: { x: 6, y: 2, w: 6, h: 5 } },
-    { section: "Operations", type: "business-kpis", title: "Operations", config: { kpis: ["support_tickets_open", "support_tickets_new", "deployments", "pull_requests_merged"], days: 30, ...p }, position: { x: 0, y: 0, w: 12, h: 2 } },
-    { section: "Operations", type: "uptime", config: { days: 30, ...p }, position: { x: 0, y: 2, w: 6, h: 6 } },
-    { section: "Operations", type: "issues", config: { days: 7, ...p }, position: { x: 6, y: 2, w: 6, h: 6 } },
-  ];
-  if (!productId) {
-    products.slice(0, 12).forEach((prod, i) => widgets.push({ section: "Products", type: "product-summary", config: { productId: prod.id }, position: { x: (i % 3) * 4, y: Math.floor(i / 3) * 3, w: 4, h: 3 } }));
+export function overviewLayout(opts: { productId?: string; personal?: boolean } = {}): LayoutInput {
+  const p = opts.productId ? { productId: opts.productId } : {};
+  if (opts.personal) {
+    // Your own space and its products: health and schedule, no company money or growth.
+    return {
+      schemaVersion: 1,
+      sections: [{ title: "Health" }, { title: "Schedule and activity" }],
+      widgets: [
+        { section: "Health", type: "uptime", config: { days: 30, ...p }, position: { x: 0, y: 0, w: 6, h: 6 } },
+        { section: "Health", type: "issues", config: { days: 7, ...p }, position: { x: 6, y: 0, w: 6, h: 6 } },
+        { section: "Health", type: "domain-expiry", config: { ...p }, position: { x: 0, y: 6, w: 6, h: 6 } },
+        { section: "Health", type: "hosting", config: { ...p }, position: { x: 6, y: 6, w: 6, h: 6 } },
+        { section: "Schedule and activity", type: "calendar-agenda", config: { days: 7, ...p }, position: { x: 0, y: 0, w: 6, h: 6 } },
+        { section: "Schedule and activity", type: "activity-feed", config: { limit: 10, ...p }, position: { x: 6, y: 0, w: 6, h: 6 } },
+      ],
+    };
   }
-  widgets.push(
-    { section: "Schedule and activity", type: "calendar-agenda", config: { days: 7, ...p }, position: { x: 0, y: 0, w: 6, h: 6 } },
-    { section: "Schedule and activity", type: "activity-feed", config: { limit: 10, ...p }, position: { x: 6, y: 0, w: 6, h: 6 } },
-    { section: "Schedule and activity", type: "integration-health", title: "Sources", config: {}, position: { x: 0, y: 6, w: 12, h: 4 } },
-  );
-  return { schemaVersion: 1, sections, widgets };
+  return {
+    schemaVersion: 1,
+    sections: [{ title: "Money" }, { title: "Growth" }, { title: "Operations" }, { title: "Schedule and activity" }],
+    widgets: [
+      { section: "Money", type: "business-kpis", title: "Money", config: { kpis: ["revenue", "mrr", "arr", "profit"], days: 30, ...p }, position: { x: 0, y: 0, w: 12, h: 2 } },
+      { section: "Money", type: "metric-chart", title: "Money in and out", config: { metrics: ["revenue", "net_revenue", "expenses"], days: 30, ...p }, position: { x: 0, y: 2, w: 12, h: 5 } },
+      { section: "Growth", type: "business-kpis", title: "Growth", config: { kpis: ["customers_total", "customers_new", "churn_rate", "visitors"], days: 30, ...p }, position: { x: 0, y: 0, w: 12, h: 2 } },
+      { section: "Growth", type: "metric-chart", title: "Traffic", config: { metrics: ["visitors", "sessions"], days: 30, ...p }, position: { x: 0, y: 2, w: 6, h: 5 } },
+      { section: "Growth", type: "metric-chart", title: "New customers", config: { metrics: ["customers_new"], days: 30, ...p }, position: { x: 6, y: 2, w: 6, h: 5 } },
+      { section: "Operations", type: "business-kpis", title: "Operations", config: { kpis: ["support_tickets_open", "support_tickets_new", "deployments", "pull_requests_merged"], days: 30, ...p }, position: { x: 0, y: 0, w: 12, h: 2 } },
+      { section: "Operations", type: "uptime", config: { days: 30, ...p }, position: { x: 0, y: 2, w: 6, h: 6 } },
+      { section: "Operations", type: "issues", config: { days: 7, ...p }, position: { x: 6, y: 2, w: 6, h: 6 } },
+      { section: "Schedule and activity", type: "calendar-agenda", config: { days: 7, ...p }, position: { x: 0, y: 0, w: 6, h: 6 } },
+      { section: "Schedule and activity", type: "activity-feed", config: { limit: 10, ...p }, position: { x: 6, y: 0, w: 6, h: 6 } },
+      { section: "Schedule and activity", type: "integration-health", title: "Sources", config: {}, position: { x: 0, y: 6, w: 12, h: 4 } },
+    ],
+  };
 }
 
 /**
@@ -523,7 +537,8 @@ export async function ensureOverviewDashboard(db: Database, ctx: AuthContext, in
   const existing = await find();
   if (existing) return existing;
 
-  const { layout } = normalizeLayout(overviewLayout(products, productId));
+  const [settings] = await db.select({ personal: schema.organizationSettings.personalForUserId }).from(schema.organizationSettings).where(eq(schema.organizationSettings.organizationId, organizationId));
+  const { layout } = normalizeLayout(overviewLayout({ productId, personal: !!settings?.personal }));
   const title = product ? `${product.name} overview` : "Overview";
   const id = newId("dashboard");
   const created = await db.transaction(async (tx) => {

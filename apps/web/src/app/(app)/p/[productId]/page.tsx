@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
-import { CommandError, ensureOverviewDashboard, getBusinessProfile, getProduct, listManualMetrics } from "@command/core";
+import { CommandError, ensureOverviewDashboard, getBusinessProfile, getMonthlyCost, getProduct, listCatalogResources, listManualMetrics } from "@command/core";
 import { EnterMetricButton, ManualValues } from "@/components/business/business-forms";
-import { Crumbs, Stat } from "@/components/cmd/primitives";
+import { AddResourceButton } from "@/components/catalog/catalog-dialogs";
+import { money } from "@/components/catalog/resource-facts";
+import { ResourceTable } from "@/components/catalog/resource-table";
+import { Crumbs, SectionHead, Stat } from "@/components/cmd/primitives";
 import { DashboardScreen } from "@/components/dashboard/dashboard-screen";
-import { ProductTabs } from "@/components/shell/product-tabs";
 import { metricChoices } from "@/lib/metric-choices";
 import { getShellData } from "@/lib/shell-data";
 
@@ -19,9 +21,8 @@ export async function generateMetadata({ params }: { params: Promise<{ productId
 }
 
 /**
- * A product's page: its Overview, a dashboard of its own scoped to the
- * product (metrics, health, activity), shaped like any dashboard. Its
- * resources, rules and costs are the other tab.
+ * A product's page: every resource in the product first, then its dashboard
+ * (scoped to the product, shaped like any dashboard).
  */
 export default async function ProductPage({ params, searchParams }: { params: Promise<{ productId: string }>; searchParams: Promise<{ range?: string }> }) {
   const [{ productId }, { range }] = await Promise.all([params, searchParams]);
@@ -35,10 +36,13 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   if (!org) notFound();
   const dashboardId = await ensureOverviewDashboard(db, ctx, { organizationId: org.id, productId });
   const canWrite = ctx.can("metrics:write", org.id);
-  const [profile, manual] = await Promise.all([
+  const [profile, manual, catalog, cost] = await Promise.all([
     getBusinessProfile(db, ctx, org.id),
     canWrite ? listManualMetrics(db, ctx, { organizationId: org.id, productId }) : Promise.resolve(null),
+    listCatalogResources(db, ctx, { organizationId: org.id, productId, limit: 500 }),
+    getMonthlyCost(db, ctx, { productId }),
   ]);
+  const canOrganize = ctx.can("resource:organize", org.id);
   const missing = resources.filter((r) => r.status === "missing").length;
 
   return (
@@ -46,14 +50,14 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       dashboardId={dashboardId}
       range={range}
       path={`/p/${productId}`}
-      topBar={<Crumbs items={[{ label: org.personal ? "Personal" : org.name, href: `/o/${org.id}` }, { label: "Products", href: `/products?org=${org.id}` }, { label: product.name }]} />}
+      topBar={<Crumbs items={[{ label: org.personal ? "Personal" : org.name, href: `/o/${org.id}` }, { label: product.name }]} />}
       entity={{ kind: "product", id: product.id, name: product.name, logo: product.icon, canEditLogo: ctx.can("resource:organize", org.id), href: `/p/${product.id}` }}
       subtitle={<span className="truncate">{product.description || `Product of ${org.personal ? "your personal space" : org.name}`}</span>}
-      tabs={<ProductTabs productId={product.id} active="overview" />}
       stats={
         <>
           <Stat value={resources.length} label={resources.length === 1 ? "Resource" : "Resources"} />
           <Stat value={missing} badge={missing ? "check" : "all active"} tone={missing ? "bad" : "ok"} label="Missing" />
+          {cost.totals[0] && <Stat value={money(cost.totals[0].amount, cost.totals[0].currency)} badge={`${cost.resources} with a cost`} label="Per month" />}
         </>
       }
       actions={
@@ -68,15 +72,35 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           />
         )
       }
-      footer={
-        manual && manual.length > 0 ? (
-          <details className="card p-5">
-            <summary className="cursor-pointer font-medium">Values entered by hand</summary>
-            <div className="pt-3">
-              <ManualValues series={manual} />
+      tabs={
+        <>
+          <section aria-labelledby="sec-resources" className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <SectionHead id="sec-resources" count={catalog.total || undefined}>Resources</SectionHead>
+              <span className="text-[13px]" style={{ color: "var(--muted)" }}>Everything that belongs to {product.name}</span>
+              {canOrganize && <span className="ml-auto"><AddResourceButton organizationId={org.id} productId={product.id} productName={product.name} /></span>}
             </div>
-          </details>
-        ) : undefined
+            {catalog.items.length ? (
+              <ResourceTable resources={catalog.items} caption={`Resources of ${product.name}`} />
+            ) : (
+              <p className="m-0 p-6 text-center" style={{ borderRadius: 22, border: "1.5px dashed var(--line2)", color: "var(--muted)" }}>
+                Nothing in {product.name} yet. Add a resource, or move one here from {org.personal ? "your resources" : "the organization's home"} or Unassigned.
+              </p>
+            )}
+          </section>
+        </>
+      }
+      footer={
+        <>
+          {manual && manual.length > 0 && (
+            <details className="card p-5">
+              <summary className="cursor-pointer font-medium">Values entered by hand</summary>
+              <div className="pt-3">
+                <ManualValues series={manual} />
+              </div>
+            </details>
+          )}
+        </>
       }
     />
   );

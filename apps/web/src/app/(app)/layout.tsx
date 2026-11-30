@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { AppShell } from "@/components/app-shell";
 import { getShellData } from "@/lib/shell-data";
-import { SIDEBAR_COOKIE, TZ_COOKIE } from "@/lib/ui-prefs";
+import { ORG_COOKIE, SIDEBAR_COOKIE, TZ_COOKIE } from "@/lib/ui-prefs";
 
 // Every page reads the session or the database per request. Never prerender (images build without a DB).
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [{ orgs, summary }, jar] = await Promise.all([getShellData(), cookies()]);
   return (
     <AppShell
-      initialOrgId={null}
+      initialOrgId={orgs.find((o) => o.id === decodeURIComponent(jar.get(ORG_COOKIE)?.value ?? ""))?.id ?? null}
       timeZone={jar.get(TZ_COOKIE)?.value ? decodeURIComponent(jar.get(TZ_COOKIE)!.value) : null}
       sidebar={{
         orgs: orgs.map((o) => ({
