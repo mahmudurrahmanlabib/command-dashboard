@@ -6,7 +6,6 @@ import { Chip, PageBody, PageHeader, PageTitle, SectionHead, Stat } from "@/comp
 import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { ActivityList } from "@/components/connected/feeds";
 import { RangePills, parseRange } from "@/components/home/range-pills";
-import { OrgScope } from "@/components/shell/org-scope";
 import { TodayDate, TopBar } from "@/components/shell/top-bar";
 import { formatMoney } from "@/lib/format";
 import { getShellData } from "@/lib/shell-data";
@@ -33,7 +32,6 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
 
   return (
     <>
-      <OrgScope orgId={null} />
       <TopBar>
         <TodayDate />
       </TopBar>

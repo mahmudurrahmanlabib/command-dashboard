@@ -1,27 +1,22 @@
 "use client";
 /**
  * The primary sidebar from the design: outlined nav tiles grouped into
- * General / Organize / Admin, an organization switcher, ⌘K search, the
+ * General / Organize / Admin (the organization is chosen in the top bar), ⌘K search, the
  * pending-proposal card and the "resources organized" gauge. It collapses to
  * an icon rail (cookie), and becomes a drawer on phones.
  */
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   BotIcon,
-  Building2Icon,
   CalendarDaysIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  ChevronsUpDownIcon,
   FunnelIcon,
   HouseIcon,
   InboxIcon,
-  LayersIcon,
-  LayoutDashboardIcon,
   MenuIcon,
-  PackageIcon,
   PlugIcon,
   SearchIcon,
   SlidersHorizontalIcon,
@@ -31,18 +26,8 @@ import {
 import type { OrgCounts, PendingProposal } from "@command/core";
 import { Gauge } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
-import { EntityLogo } from "@/components/logo";
-import { PersonalMark } from "@/components/shell/personal-mark";
 import { openSearch } from "@/components/shell/search-dialog";
 import { useOrgScope } from "@/components/shell/org-scope";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SIDEBAR_COOKIE } from "@/lib/ui-prefs";
 import { cn } from "@/lib/utils";
@@ -61,25 +46,15 @@ export type SidebarProps = {
 
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>; match: (p: string) => boolean; count?: number; hot?: boolean };
 
-const roleLabel = (r: string) => r.slice(0, 1).toUpperCase() + r.slice(1);
-
-/** A personal space shows a person, unless someone gave it a logo. */
-function OrgMark({ org, size }: { org: ShellOrg; size: number }) {
-  if (org.personal && !org.logo) return <PersonalMark size={size} />;
-  return <EntityLogo name={org.name} logo={org.logo} size={size} />;
-}
-
-function useNav(props: SidebarProps, counts: OrgCounts) {
+function useNav(props: SidebarProps, orgId: string | null) {
+  // Home is the organization you're in (chosen in the top bar), or everything.
+  const home = orgId ? `/o/${orgId}` : "/";
   const groups: { label: string; items: NavItem[] }[] = [
     {
       label: "General",
       items: [
-        { href: "/", label: "Home", icon: HouseIcon, match: (p) => p === "/" },
+        { href: home, label: "Home", icon: HouseIcon, match: (p) => p === "/" || /^\/(o|p|r)\//.test(p) },
         { href: "/calendar", label: "Calendar", icon: CalendarDaysIcon, match: (p) => p.startsWith("/calendar") },
-        { href: "/dashboards", label: "Dashboards", icon: LayoutDashboardIcon, match: (p) => /^\/(dashboards|d)(\/|$)/.test(p), count: counts.dashboards },
-        { href: "/organizations", label: "Organizations", icon: Building2Icon, match: (p) => /^\/(organizations|o)(\/|$)/.test(p) },
-        { href: "/products", label: "Products", icon: PackageIcon, match: (p) => /^\/(products|p)(\/|$)/.test(p), count: counts.products },
-        { href: "/resources", label: "Resources", icon: LayersIcon, match: (p) => /^\/(resources|r)(\/|$)/.test(p), count: counts.resources },
         { href: "/ai", label: "AI", icon: BotIcon, match: (p) => p === "/ai" || p.startsWith("/ai/") },
       ],
     },
@@ -88,13 +63,13 @@ function useNav(props: SidebarProps, counts: OrgCounts) {
       items: [
         { href: "/inbox", label: "Unassigned", icon: InboxIcon, match: (p) => p === "/inbox", count: props.unassigned, hot: props.unassigned > 0 },
         { href: "/review", label: "Review", icon: SquareCheckIcon, match: (p) => p.startsWith("/review") || /^\/inbox\/.+/.test(p), count: props.pending.length, hot: props.pending.length > 0 },
-        { href: "/rules", label: "Rules", icon: FunnelIcon, match: (p) => p.startsWith("/rules"), count: counts.rules },
+        { href: "/rules", label: "Rules", icon: FunnelIcon, match: (p) => p.startsWith("/rules"), count: props.all.rules },
       ],
     },
     {
       label: "Admin",
       items: [
-        { href: "/connections", label: "Connections", icon: PlugIcon, match: (p) => p.startsWith("/connections"), count: counts.connections },
+        { href: "/connections", label: "Connections", icon: PlugIcon, match: (p) => p.startsWith("/connections"), count: props.all.connections },
         { href: "/settings", label: "Settings", icon: SlidersHorizontalIcon, match: (p) => p.startsWith("/settings") },
       ],
     },
@@ -111,83 +86,6 @@ function Mark({ size = 30 }: { size?: number }) {
       <rect x="8" y="16" width="6" height="6" rx="1.6" style={{ fill: "var(--panel)" }} />
       <rect x="16" y="16" width="6" height="6" rx="3" style={{ fill: "var(--orange)" }} />
     </svg>
-  );
-}
-
-function OrgSwitcher({ orgs, current, compact }: { orgs: ShellOrg[]; current: ShellOrg | null; compact?: boolean }) {
-  const router = useRouter();
-  const { setOrgId } = useOrgScope();
-  const go = (org: ShellOrg | null) => {
-    setOrgId(org?.id ?? null);
-    router.push(org ? `/o/${org.id}` : "/");
-  };
-  const mine = orgs.find((o) => o.personal) ?? null;
-  const teams = orgs.filter((o) => !o.personal);
-  const label = `Switch organization. Current: ${current ? (current.personal ? "your personal space" : current.name) : "everything"}`;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        {compact ? (
-          <button type="button" className="avbtn" aria-label={label} style={{ width: 44, height: 44 }}>
-            {current ? <OrgMark org={current} size={44} /> : <AllOrgsMark size={44} />}
-          </button>
-        ) : (
-          <button
-            type="button"
-            aria-label={label}
-            className="flex min-h-14 w-full items-center gap-2.5 rounded-[14px] border px-3 text-left"
-            style={{ borderColor: "var(--line2)", background: "var(--card)" }}
-          >
-            {current ? <OrgMark org={current} size={34} /> : <AllOrgsMark size={34} />}
-            <span className="flex min-w-0 flex-col leading-tight">
-              <span className="truncate font-semibold">{current ? current.name : "Everything"}</span>
-              <span className="truncate text-xs" style={{ color: "var(--faint)" }}>
-                {current
-                  ? current.personal
-                    ? "Only you can see this"
-                    : `${roleLabel(current.role)} · ${teams.findIndex((o) => o.id === current.id) + 1} of ${teams.length} orgs`
-                  : `${teams.length} org${teams.length === 1 ? "" : "s"}${mine ? " + Personal" : ""}`}
-              </span>
-            </span>
-            <ChevronsUpDownIcon className="i ml-auto" style={{ color: "var(--faint)" }} aria-hidden="true" />
-          </button>
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side={compact ? "right" : "bottom"} className="w-64">
-        <DropdownMenuItem onSelect={() => go(null)}>
-          <AllOrgsMark size={22} /> Everything
-        </DropdownMenuItem>
-        {mine && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Just you</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => go(mine)}>
-              <OrgMark org={mine} size={22} />
-              <span className="min-w-0 flex-1 truncate">{mine.name}</span>
-              <span className="text-xs" style={{ color: "var(--faint)" }}>Private</span>
-            </DropdownMenuItem>
-          </>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Organizations</DropdownMenuLabel>
-        {teams.map((o) => (
-          <DropdownMenuItem key={o.id} onSelect={() => go(o)}>
-            <OrgMark org={o} size={22} />
-            <span className="min-w-0 flex-1 truncate">{o.name}</span>
-            <span className="text-xs" style={{ color: "var(--faint)" }}>{roleLabel(o.role)}</span>
-          </DropdownMenuItem>
-        ))}
-        {teams.length === 0 && <p className="px-2 py-1.5 text-sm" style={{ color: "var(--muted)" }}>You're not in any organization yet. Ask whoever runs Command to add you in command.yaml.</p>}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function AllOrgsMark({ size }: { size: number }) {
-  return (
-    <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-full" style={{ width: size, height: size, background: "var(--card2)", color: "var(--muted)" }}>
-      <LayersIcon className="i" style={{ width: size * 0.45, height: size * 0.45 }} />
-    </span>
   );
 }
 
@@ -232,10 +130,7 @@ export function Sidebar(props: SidebarProps) {
   const { orgId } = useOrgScope();
   const [collapsed, setCollapsed] = useState(props.initialCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const current = props.orgs.find((o) => o.id === orgId) ?? null;
-  // The sidebar's lists show everything, so their counts do too. An organization's own lists are its page's tabs.
-  const counts = props.all;
-  const groups = useNav(props, counts);
+  const groups = useNav(props, orgId);
 
   useEffect(() => setMobileOpen(false), [pathname]);
 
@@ -269,8 +164,6 @@ export function Sidebar(props: SidebarProps) {
           </button>
         )}
       </div>
-
-      <OrgSwitcher orgs={props.orgs} current={current} />
 
       <button
         type="button"
@@ -319,7 +212,6 @@ export function Sidebar(props: SidebarProps) {
       <button className="rail" type="button" aria-label="Expand sidebar" onClick={toggle} style={{ borderColor: "transparent", background: "transparent" }}>
         <ChevronRightIcon aria-hidden="true" />
       </button>
-      <OrgSwitcher orgs={props.orgs} current={current} compact />
       <RailButton label="Search ⌘K" onClick={openSearch}><SearchIcon aria-hidden="true" /></RailButton>
       {groups.map((g) => (
         <div key={g.label} className="contents">

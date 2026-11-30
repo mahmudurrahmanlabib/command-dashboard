@@ -5,7 +5,6 @@ import { MembersCard } from "@/components/admin/people";
 import { Crumbs, PageBody, PageHeader, SectionHead, Stat } from "@/components/cmd/primitives";
 import { LogoButton } from "@/components/logo-editor";
 import { OrgScope } from "@/components/shell/org-scope";
-import { OrgTabs } from "@/components/shell/org-tabs";
 import { PersonalMark } from "@/components/shell/personal-mark";
 import { TopBar } from "@/components/shell/top-bar";
 import { iconSearchEnabled } from "@/lib/icon-search";
@@ -47,7 +46,7 @@ export default async function OrgSettingsPage({ params }: { params: Promise<{ or
     <>
       <OrgScope orgId={orgId} />
       <TopBar>
-        <Crumbs items={[{ label: "Organizations", href: "/organizations" }, { label: org.personal ? "Personal" : org.name, href: `/o/${orgId}` }, { label: "Settings" }]} />
+        <Crumbs items={[{ label: org.personal ? "Personal" : org.name, href: `/o/${orgId}` }, { label: "Settings" }]} />
       </TopBar>
       <PageHeader
         stats={
@@ -73,7 +72,6 @@ export default async function OrgSettingsPage({ params }: { params: Promise<{ or
       </PageHeader>
 
       <PageBody>
-        <OrgTabs org={org} active="settings" />
 
         <section aria-labelledby="sec-details" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2.5">

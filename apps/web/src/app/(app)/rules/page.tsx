@@ -6,7 +6,6 @@ import { Chip, Crumbs, PageBody, PageHeader, PageTitle, SectionHead, Stat, ago }
 import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { CopyField } from "@/components/copy-field";
 import { EntityLogo } from "@/components/logo";
-import { OrgScope } from "@/components/shell/org-scope";
 import { OrgFilterChip } from "@/components/shell/org-tabs";
 import { TopBar } from "@/components/shell/top-bar";
 import { Step, Steps } from "@/components/admin/steps";
@@ -28,7 +27,6 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <OrgScope orgId={org?.id ?? null} />
       <TopBar>
         <Crumbs items={org ? [{ label: org.name, href: `/o/${org.id}` }, { label: "Rules" }] : [{ label: "Organize" }, { label: "Rules" }]} />
       </TopBar>

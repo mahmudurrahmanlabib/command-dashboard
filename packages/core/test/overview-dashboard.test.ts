@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createDb, schema, type Database } from "@command/db";
-import { AuthContext, createDashboard, ensureOverviewDashboard, getDashboard, getNavSummary, listDashboards, saveDashboardLayout, type Principal } from "../src/index";
+import { AuthContext, createDashboard, ensureOverviewDashboard, getDashboard, getNavSummary, listDashboards, overviewLayout, saveDashboardLayout, type Principal } from "../src/index";
 import { WIDGETS } from "../src/widgets";
 import { TEST_DB_URL } from "./setup";
 
@@ -52,8 +52,8 @@ describe("organization overview dashboards", () => {
     expect(d.canEdit).toBe(false);
     const types = d.layout.widgets.map((w) => w.type);
     expect(types).toContain("business-kpis");
-    expect(types).toContain("product-summary");
-    expect(d.layout.sections.map((s) => s.title)).toEqual(["Money", "Growth", "Operations", "Products", "Schedule and activity"]);
+    expect(types).not.toContain("product-summary");
+    expect(d.layout.sections.map((s) => s.title)).toEqual(["Money", "Growth", "Operations", "Schedule and activity"]);
     for (const w of d.layout.widgets) expect(WIDGETS.get(w.type)!.config.safeParse(w.config).success).toBe(true);
   });
 
@@ -97,6 +97,15 @@ describe("organization overview dashboards", () => {
     expect((await getNavSummary(db, owner)).orgs[ids.org]!.dashboards).toBe(1);
     expect((await getDashboard(db, owner, overview)).dashboard.overviewOf).toBe(ids.org);
     expect((await getDashboard(db, owner, made)).dashboard.overviewOf).toBeNull();
+  });
+
+  it("starts a personal space and its products from health and schedule, not company money", () => {
+    for (const layout of [overviewLayout({ personal: true }), overviewLayout({ personal: true, productId: ids.product })]) {
+      expect(layout.sections.map((s) => s.title)).toEqual(["Health", "Schedule and activity"]);
+      expect(layout.widgets.some((w) => w.type === "business-kpis")).toBe(false);
+      for (const w of layout.widgets) expect(WIDGETS.get(w.type)!.config.safeParse(w.config).success).toBe(true);
+    }
+    expect(overviewLayout({ personal: true, productId: ids.product }).widgets.every((w) => (w.config as { productId?: string }).productId === ids.product)).toBe(true);
   });
 
   it("refuses KPI keys that don't exist, and people outside the organization", async () => {

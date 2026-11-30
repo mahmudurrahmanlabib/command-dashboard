@@ -3,7 +3,6 @@ import { ArrowLeftIcon } from "lucide-react";
 import { getMeetingAnalytics, listOrganizations } from "@command/core";
 import { MeetingInsights } from "@/components/calendar/meeting-stats";
 import { Crumbs, PageBody, PageHeader, PageTitle, Stat } from "@/components/cmd/primitives";
-import { OrgScope } from "@/components/shell/org-scope";
 import { TopBar } from "@/components/shell/top-bar";
 import { formatHours } from "@/lib/format";
 import { getShellData } from "@/lib/shell-data";
@@ -24,7 +23,6 @@ export default async function MeetingInsightsPage({ searchParams }: { searchPara
 
   return (
     <>
-      <OrgScope orgId={null} />
       <TopBar>
         <Crumbs items={[{ label: "Calendar", href: "/calendar" }, { label: "Meeting insights" }]} />
       </TopBar>

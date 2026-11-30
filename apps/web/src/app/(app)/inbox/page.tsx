@@ -8,7 +8,6 @@ import { CopyButton } from "@/components/organize/copy-button";
 import { InboxBoard, type BoardGroup } from "@/components/organize/inbox-board";
 import { ProposalCard, organizedSentence, proposalTitle, proposedMeta } from "@/components/organize/proposal-card";
 import { TYPE_PLURAL, appIconFor, factsOf, hostOf, plural, whenLabel } from "@/components/organize/bits";
-import { OrgScope } from "@/components/shell/org-scope";
 import { TopBar } from "@/components/shell/top-bar";
 import { getShellData } from "@/lib/shell-data";
 
@@ -66,7 +65,6 @@ export default async function UnassignedPage() {
 
   return (
     <>
-      <OrgScope orgId={null} />
       <TopBar>
         <Crumbs items={[{ label: "Organize", href: "/inbox" }, { label: "Unassigned" }]} />
       </TopBar>

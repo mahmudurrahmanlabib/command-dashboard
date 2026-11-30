@@ -1,11 +1,10 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { SearchIcon, SearchXIcon } from "lucide-react";
 import { listCatalogResources, listProducts } from "@command/core";
 import { Crumbs, PageBody, PageHeader, PageTitle, Stat } from "@/components/cmd/primitives";
 import { ResourceTable } from "@/components/catalog/resource-table";
 import { TYPE_ORDER, TYPE_PLURAL } from "@/components/catalog/resource-facts";
-import { OrgScope } from "@/components/shell/org-scope";
-import { OrgTabs } from "@/components/shell/org-tabs";
 import { TopBar } from "@/components/shell/top-bar";
 import { getOrgFilter, getShellData } from "@/lib/shell-data";
 import { cn } from "@/lib/utils";
@@ -41,6 +40,8 @@ export default async function ResourcesPage({ searchParams }: { searchParams: Pr
   const q = one(raw.q)?.slice(0, 200);
 
   const [{ ctx, db, orgs }, orgId] = await Promise.all([getShellData(), getOrgFilter(raw)]);
+  // An organization's resources are on its home.
+  if (orgId && !type && !status && !q) redirect(`/o/${orgId}`);
   const [data, products] = await Promise.all([
     listCatalogResources(db, ctx, { organizationId: orgId ?? undefined, type: type as never, status, query: q }),
     listProducts(db, ctx, orgId ?? undefined),
@@ -54,7 +55,6 @@ export default async function ResourcesPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <OrgScope orgId={orgId} />
       <TopBar>
         <Crumbs items={[org ? { label: org.name, href: `/o/${org.id}` } : { label: "All organizations" }, { label: "Resources" }]} />
       </TopBar>
@@ -72,7 +72,6 @@ export default async function ResourcesPage({ searchParams }: { searchParams: Pr
       </PageHeader>
 
       <PageBody className="gap-5">
-        {org && <OrgTabs org={org} active="resources" showAllHref={href({ ...current, org: undefined })} />}
         <div className="flex flex-col gap-3">
           <form role="search" action="/resources" className="flex flex-wrap items-center gap-2.5">
             <label

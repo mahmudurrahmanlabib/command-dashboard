@@ -18,7 +18,6 @@ import {
 import { plural, whenLabel } from "@/components/organize/bits";
 import { ReviewDecision, ReviewHeaderActions } from "@/components/review-actions";
 import { StatusChip as StatusBadge } from "@/components/organize/status-chip";
-import { OrgScope } from "@/components/shell/org-scope";
 import { TopBar } from "@/components/shell/top-bar";
 import { getShellData } from "@/lib/shell-data";
 
@@ -94,7 +93,6 @@ export default async function ReviewChangeSetPage({ params }: { params: Promise<
 
   return (
     <>
-      <OrgScope orgId={null} />
       <TopBar>
         <nav aria-label="Breadcrumb" className="flex min-w-0 flex-wrap items-center gap-2" style={{ color: "var(--muted)" }}>
           <Link href="/inbox" className="hover:text-[var(--text)]">Organize</Link>

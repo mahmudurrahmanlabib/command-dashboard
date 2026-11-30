@@ -5,7 +5,6 @@ import { Crumbs, PageBody, PageHeader, PageTitle, SectionHead, Stat } from "@/co
 import { AssistantAvatar, ProposalCard, proposalTitle, proposedMeta } from "@/components/organize/proposal-card";
 import { plural, whenLabel } from "@/components/organize/bits";
 import { StatusChip as StatusBadge } from "@/components/organize/status-chip";
-import { OrgScope } from "@/components/shell/org-scope";
 import { TopBar } from "@/components/shell/top-bar";
 import { getShellData } from "@/lib/shell-data";
 
@@ -32,7 +31,6 @@ export default async function ReviewListPage() {
 
   return (
     <>
-      <OrgScope orgId={null} />
       <TopBar>
         <Crumbs items={[{ label: "Organize", href: "/inbox" }, { label: "Review" }]} />
       </TopBar>
