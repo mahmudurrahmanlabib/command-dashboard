@@ -9,7 +9,7 @@
 import "server-only";
 import { listProducts, searchResources, setLogo, type AuthContext } from "@command/core";
 import type { Database } from "@command/db";
-import { downloadIcon, findExactIcon, iconSearchEnabled } from "./icon-search";
+import { ICON_SOURCES, downloadIcon, findExactIcon, iconSearchEnabled, type IconSource } from "./icon-search";
 
 /** Words that say what kind of thing it is, not which product: never matched on their own. */
 const GENERIC = new Set(["app", "apps", "api", "www", "web", "ui", "admin", "my", "the", "server", "dashboard", "portal", "console", "panel", "local", "crm", "erp", "cms", "mail", "email", "chat", "docs", "doc", "wiki", "blog", "shop", "store", "status", "monitor", "monitoring", "proxy", "gate", "gateway", "ops", "dev", "staging", "prod", "test", "demo", "cloud", "data", "files", "video", "studio", "home", "lab", "vps", "core", "backup", "auth", "login", "support", "help", "git"]);
@@ -60,10 +60,11 @@ export function iconCandidates(input: { name: string; url?: string | null; type?
   return out;
 }
 
-export async function iconFor(input: Parameters<typeof iconCandidates>[0]): Promise<string | null> {
+/** The icon ref ("selfhst:twenty-crm") that names this exactly, trying the sources in order. */
+export async function iconFor(input: Parameters<typeof iconCandidates>[0], sources: readonly IconSource[] = ICON_SOURCES): Promise<string | null> {
   if (!iconSearchEnabled()) return null;
   try {
-    return await findExactIcon(iconCandidates(input));
+    return await findExactIcon(iconCandidates(input), sources);
   } catch {
     return null;
   }
@@ -76,9 +77,11 @@ export type IconMatchResult = { matched: { kind: "product" | "resource"; name: s
  * the organizations this person can organize (or just one). Never replaces a
  * logo someone already set.
  */
-export async function matchMissingIcons(db: Database, ctx: AuthContext, organizationId?: string): Promise<IconMatchResult> {
+export async function matchMissingIcons(db: Database, ctx: AuthContext, opts: { organizationId?: string; sources?: readonly IconSource[] } = {}): Promise<IconMatchResult> {
   const result: IconMatchResult = { matched: [], unmatched: [] };
   if (!iconSearchEnabled()) return result;
+  const { organizationId } = opts;
+  const sources = opts.sources?.length ? opts.sources : ICON_SOURCES;
   const orgIds = organizationId ? [organizationId] : ctx.orgIdsWith("resource:organize");
   const cache = new Map<string, Buffer>();
   const apply = async (kind: "product" | "resource", id: string, name: string, icon: string | null) => {
@@ -86,7 +89,7 @@ export async function matchMissingIcons(db: Database, ctx: AuthContext, organiza
     try {
       const bytes = cache.get(icon) ?? (await downloadIcon(icon));
       cache.set(icon, bytes);
-      await setLogo(db, ctx, { kind, id }, { bytes, source: `dashboard-icons:${icon}` });
+      await setLogo(db, ctx, { kind, id }, { bytes, source: icon });
       result.matched.push({ kind, name, icon });
     } catch {
       result.unmatched.push(name);
@@ -96,13 +99,13 @@ export async function matchMissingIcons(db: Database, ctx: AuthContext, organiza
     if (!ctx.can("resource:organize", orgId)) continue;
     for (const p of await listProducts(db, ctx, orgId)) {
       if (p.logo) continue;
-      await apply("product", p.id, p.name, await iconFor({ name: p.name }));
+      await apply("product", p.id, p.name, await iconFor({ name: p.name }, sources));
     }
     const { items } = await searchResources(db, ctx, { organizationId: orgId, limit: 200 });
     for (const r of items) {
       if (r.icon) continue;
       const os = (r.metadata as { manual?: { os?: string } } | null)?.manual?.os ?? null;
-      await apply("resource", r.id, r.displayName, await iconFor({ name: r.displayName, url: r.url, type: r.type, os, hostingProvider: r.hostingProvider }));
+      await apply("resource", r.id, r.displayName, await iconFor({ name: r.displayName, url: r.url, type: r.type, os, hostingProvider: r.hostingProvider }, sources));
     }
   }
   return result;
