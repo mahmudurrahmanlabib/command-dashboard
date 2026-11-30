@@ -2,7 +2,8 @@
 /**
  * Click a logo to change it (design: the round logo with an upload badge).
  * The dialog previews the logo at the three sizes it's shown at, takes an
- * uploaded image or an icon from the dashboard-icons catalog, and saves
+ * uploaded image or an icon from the chosen catalogs (dashboard-icons,
+ * selfh.st, LobeHub, Simple Icons), and saves
  * through the logo actions (core checks who may change it; this component
  * only hides the affordance from people who can't).
  */
@@ -12,12 +13,13 @@ import { PencilIcon, SearchIcon, UploadIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { LogoTarget } from "@command/core";
 import { applyIconLogoAction, removeLogoAction, searchIconsAction, uploadLogoAction } from "@/app/actions";
+import { IconSourceChips, sourceLabel, useIconSources } from "@/components/icon-sources";
 import { EntityLogo, monogram } from "@/components/logo";
 import { useCustomize } from "@/components/shell/customize";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-type Hit = { name: string; previewUrl: string };
+type Hit = { ref: string; source: string; name: string; title: string; previewUrl: string };
 type Staged = { kind: "file"; file: File; url: string } | { kind: "icon"; name: string; url: string } | { kind: "remove" } | null;
 
 const ACCEPT = "image/svg+xml,image/png,image/webp,image/jpeg";
@@ -66,6 +68,7 @@ export function LogoButton({
   const [hits, setHits] = useState<Hit[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [sources, setSources] = useIconSources();
   const [dragging, setDragging] = useState(false);
   const [saving, start] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -79,17 +82,17 @@ export function LogoButton({
     setSearchError(null);
     let live = true;
     const t = setTimeout(async () => {
-      const res = await searchIconsAction(effective);
+      const res = await searchIconsAction(effective, sources);
       if (!live) return;
       setSearching(false);
-      if (res.ok) setHits((res.data ?? []).slice(0, 12));
-      else setSearchError("Couldn't reach dashboard-icons. Upload a file instead, or try again.");
+      if (res.ok) setHits((res.data ?? []).slice(0, 24));
+      else setSearchError("Couldn't reach the icon catalogs. Upload a file instead, or try again.");
     }, 250);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [effective, open, iconSearch]);
+  }, [effective, open, iconSearch, sources]);
 
   useEffect(() => {
     if (!open) {
@@ -203,7 +206,8 @@ export function LogoButton({
 
           {iconSearch && (
             <div className="flex flex-col gap-2.5">
-              <span className="lbl">Or use an icon from dashboard-icons</span>
+              <span className="lbl">Or use an icon from</span>
+              <IconSourceChips value={sources} onChange={setSources} />
               <label className="flex items-center gap-2.5" style={{ minHeight: 46, padding: "0 14px", borderRadius: 14, border: "1px solid var(--line2)", background: "var(--page)", color: "var(--faint)" }}>
                 <SearchIcon className="i" aria-hidden="true" />
                 <span className="sr-only">Search icons</span>
@@ -216,13 +220,14 @@ export function LogoButton({
                   style={{ font: "inherit", color: "var(--text)" }}
                 />
               </label>
-              <div className="flex max-h-[132px] flex-wrap gap-2 overflow-auto" aria-live="polite">
+              <div className="flex max-h-[176px] flex-wrap gap-2 overflow-auto" aria-live="polite">
                 {hits.map((h) => (
                   <button
-                    key={h.name}
+                    key={h.ref}
                     type="button"
-                    onClick={() => setStaged({ kind: "icon", name: h.name, url: h.previewUrl })}
-                    aria-pressed={staged?.kind === "icon" && staged.name === h.name}
+                    title={`${h.title} · ${sourceLabel(h.source)}`}
+                    onClick={() => setStaged({ kind: "icon", name: h.ref, url: h.previewUrl })}
+                    aria-pressed={staged?.kind === "icon" && staged.name === h.ref}
                     className="pill"
                     style={{ minHeight: 38, padding: "0 12px 0 6px" }}
                   >
@@ -230,7 +235,8 @@ export function LogoButton({
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={h.previewUrl} alt="" className="logo" style={{ width: 16, height: 16 }} loading="lazy" />
                     </span>
-                    {h.name}
+                    {h.title}
+                    <span style={{ color: "var(--faint)", fontSize: 11.5 }}>{sourceLabel(h.source)}</span>
                   </button>
                 ))}
                 {searchError && <p className="m-0 text-[12.5px]" style={{ color: "var(--red-tx)" }}>{searchError}</p>}

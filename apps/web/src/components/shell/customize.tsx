@@ -11,6 +11,8 @@ import { CheckIcon, ImageIcon, LayoutDashboardIcon, PencilIcon, PlusIcon, WandSp
 import { toast } from "sonner";
 import { matchIconsAction } from "@/app/actions";
 import { AddResourceDialog, type AddTarget } from "@/components/forms/org-forms";
+import { ICON_SOURCE_OPTIONS, useIconSources } from "@/components/icon-sources";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 type LayoutEditor = { start: () => void };
@@ -57,9 +59,12 @@ export function CustomizeMenu({ addTargets = [] }: { addTargets?: AddTarget[] })
   const { icons, setIcons, layout } = useCustomize();
   const [adding, setAdding] = useState(false);
   const router = useRouter();
+  const [matching, setMatching] = useState(false);
+  const [sources, setSources] = useIconSources();
   const matchIcons = async () => {
-    const id = toast.loading("Looking up icons on dashboard-icons…");
-    const res = await matchIconsAction();
+    setMatching(false);
+    const id = toast.loading("Looking up icons…");
+    const res = await matchIconsAction(sources);
     if (!res.ok) return void toast.error(res.error ?? "Couldn’t match icons", { id });
     const { matched, unmatched } = res.data!;
     toast.success(matched.length ? `Added ${matched.length} icon${matched.length === 1 ? "" : "s"}` : "No new icons found", {
@@ -116,16 +121,47 @@ export function CustomizeMenu({ addTargets = [] }: { addTargets?: AddTarget[] })
             <span style={hint}>Outlines every logo and icon on this page that you can change. Click one to change it.</span>
           </span>
         </DropdownMenuItem>
-        <DropdownMenuItem className="items-start gap-3 rounded-xl py-2" onSelect={() => void matchIcons()}>
+        <DropdownMenuItem className="items-start gap-3 rounded-xl py-2" onSelect={() => setMatching(true)}>
           <WandSparklesIcon className="mt-0.5" />
           <span className="flex min-w-0 flex-col">
             <span className="font-medium">Match icons</span>
-            <span style={hint}>Finds a dashboard-icons logo for every product and resource that has none, by its name or address. Never replaces one you set.</span>
+            <span style={hint}>Finds a logo for every product and resource that has none, by its name or address, from the icon sources you choose. Never replaces one you set.</span>
           </span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
     {addTargets.length > 0 && <AddResourceDialog open={adding} onOpenChange={setAdding} targets={addTargets} />}
+    <Dialog open={matching} onOpenChange={setMatching}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Match icons</DialogTitle>
+          <DialogDescription>Only exact names count. Sources are tried in this order; untick the ones you don’t want.</DialogDescription>
+        </DialogHeader>
+        <fieldset className="grid gap-2">
+          <legend className="sr-only">Icon sources</legend>
+          {ICON_SOURCE_OPTIONS.map((s) => (
+            <label key={s.id} className="flex items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={sources.includes(s.id)}
+                disabled={sources.includes(s.id) && sources.length === 1}
+                onChange={(e) => setSources(e.target.checked ? [...sources, s.id] : sources.filter((x) => x !== s.id))}
+                style={{ accentColor: "var(--orange)" }}
+              />
+              <span className="flex flex-col">
+                <span className="font-medium">{s.label}</span>
+                <span style={hint}>{s.hint}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <DialogFooter>
+          <button type="button" className="pill" onClick={() => setMatching(false)}>Cancel</button>
+          <button type="button" className="pill solid" onClick={() => void matchIcons()}>Match icons</button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     </>
   );
 }

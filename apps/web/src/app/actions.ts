@@ -27,7 +27,7 @@ import {
   type LayoutInput,
 } from "@command/core";
 import type { Database } from "@command/db";
-import { downloadIcon, iconSearchEnabled, searchIcons, type IconHit } from "@/lib/icon-search";
+import { downloadIcon, iconSearchEnabled, isIconSource, parseIconRef, searchIcons, type IconHit } from "@/lib/icon-search";
 import { iconFor, matchMissingIcons, type IconMatchResult } from "@/lib/icon-match";
 import { requireContext } from "@/lib/session";
 
@@ -51,7 +51,7 @@ export async function createProductAction(organizationId: string, name: string, 
     const id = await createProduct(db, ctx, { organizationId, name, description });
     // A product named after something in dashboard-icons ("Vaultwarden") gets its logo. Never fails the creation.
     const icon = await iconFor({ name });
-    if (icon) await downloadIcon(icon).then((bytes) => setLogo(db, ctx, { kind: "product", id }, { bytes, source: `dashboard-icons:${icon}` })).catch(() => undefined);
+    if (icon) await downloadIcon(icon).then((bytes) => setLogo(db, ctx, { kind: "product", id }, { bytes, source: icon })).catch(() => undefined);
     revalidatePath(`/o/${organizationId}`);
     return { id };
   });
@@ -87,7 +87,7 @@ export async function createResourceAction(input: {
 async function pickIconAutomatically(db: Database, ctx: AuthContext, id: string, input: { type: string; displayName: string; url?: string; hostingProvider?: string; details?: ResourceDetails }) {
   try {
     const icon = await iconFor({ name: input.displayName, url: input.url, type: input.type, os: input.details?.os, hostingProvider: input.hostingProvider });
-    if (icon) await setLogo(db, ctx, { kind: "resource", id }, { bytes: await downloadIcon(icon), source: `dashboard-icons:${icon}` });
+    if (icon) await setLogo(db, ctx, { kind: "resource", id }, { bytes: await downloadIcon(icon), source: icon });
   } catch {
     // The catalog is unreachable or the icon didn't validate. The product's icon is the fallback.
   }
@@ -183,17 +183,20 @@ export async function uploadLogoAction(target: LogoTarget, form: FormData) {
   });
 }
 
-export async function applyIconLogoAction(target: LogoTarget, iconName: string) {
+/** Store an icon from a catalog as the logo. `ref` is "<source>:<name>" (a bare name means dashboard-icons). */
+export async function applyIconLogoAction(target: LogoTarget, ref: string) {
   return attempt(async () => {
     if (!iconSearchEnabled()) throw new CommandError("forbidden", "Icon search is turned off on this instance.");
     const { ctx, db } = await requireContext();
+    const parsed = parseIconRef(String(ref));
+    if (!parsed) throw new CommandError("invalid", "Unknown icon.");
     let bytes: Buffer;
     try {
-      bytes = await downloadIcon(iconName);
+      bytes = await downloadIcon(`${parsed.source}:${parsed.name}`);
     } catch {
       throw new CommandError("invalid", "Couldn't download that icon. Try again, or upload a file.");
     }
-    const result = await setLogo(db, ctx, parseTarget(target), { bytes, source: `dashboard-icons:${iconName}` });
+    const result = await setLogo(db, ctx, parseTarget(target), { bytes, source: `${parsed.source}:${parsed.name}` });
     revalidatePath("/", "layout");
     return result;
   });
@@ -209,25 +212,27 @@ export async function removeLogoAction(target: LogoTarget) {
 }
 
 /** Find a dashboard-icons logo for every product and resource that has none, where this person organizes. */
-export async function matchIconsAction(organizationId?: string): Promise<ActionResult<IconMatchResult>> {
+export async function matchIconsAction(sources?: string[]): Promise<ActionResult<IconMatchResult>> {
   return attempt(async () => {
     const { ctx, db } = await requireContext();
     if (!iconSearchEnabled()) throw new CommandError("invalid", "Icon search is turned off (COMMAND_ICON_SEARCH=false).");
-    const result = await matchMissingIcons(db, ctx, organizationId);
+    const chosen = (Array.isArray(sources) ? sources : []).filter(isIconSource);
+    if (Array.isArray(sources) && !chosen.length) throw new CommandError("invalid", "Choose at least one icon source.");
+    const result = await matchMissingIcons(db, ctx, { sources: chosen });
     revalidatePath("/", "layout");
     return result;
   });
 }
 
-export async function searchIconsAction(query: string): Promise<ActionResult<IconHit[]>> {
+export async function searchIconsAction(query: string, sources?: string[]): Promise<ActionResult<IconHit[]>> {
   return attempt(async () => {
     await requireContext();
     if (!iconSearchEnabled()) return [];
     try {
-      return await searchIcons(String(query).slice(0, 60));
+      return await searchIcons(String(query).slice(0, 60), { sources: (Array.isArray(sources) ? sources : []).filter(isIconSource), limit: 24 });
     } catch (e) {
-      console.warn("[command] dashboard-icons search failed:", (e as Error).message);
-      throw new CommandError("invalid", "Couldn't reach dashboard-icons.");
+      console.warn("[command] icon search failed:", (e as Error).message);
+      throw new CommandError("invalid", "Couldn't reach the icon catalogs.");
     }
   });
 }
