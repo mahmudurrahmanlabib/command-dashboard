@@ -198,7 +198,22 @@ export type Transport = (args: {
   signal?: AbortSignal;
 }) => Promise<RawResponse>;
 
-const nodeTransport: Transport = ({ url, method, headers, body, address, policy, timeoutMs, maxBytes, signal }) =>
+type LookupCallback = (err: Error | null, address: string | { address: string; family: number }[], family?: number) => void;
+
+/**
+ * A `lookup` for http.request that always answers with the address we already checked.
+ * Node calls it with `{ all: true }` (autoSelectFamily, the default since Node 20) and then
+ * expects an array; without `all` it expects (address, family).
+ */
+export function pinnedLookup(address: { address: string; family: number }) {
+  return (_host: string, opts: unknown, cb: LookupCallback) => {
+    const all = typeof opts === "object" && opts !== null && (opts as { all?: boolean }).all === true;
+    if (all) cb(null, [{ address: address.address, family: address.family }]);
+    else cb(null, address.address, address.family);
+  };
+}
+
+const nodeTransport: Transport =({ url, method, headers, body, address, policy, timeoutMs, maxBytes, signal }) =>
   new Promise<RawResponse>((resolve, reject) => {
     const isHttps = url.protocol === "https:";
     const options: https.RequestOptions = {
@@ -208,7 +223,7 @@ const nodeTransport: Transport = ({ url, method, headers, body, address, policy,
       path: `${url.pathname}${url.search}`,
       headers,
       // Connect to the address we checked, not whatever DNS says now.
-      ...(address ? { lookup: (_h: string, _o: unknown, cb: (e: Error | null, a: string, f: number) => void) => cb(null, address.address, address.family) } : {}),
+      ...(address ? { lookup: pinnedLookup(address) } : {}),
       ...(policy.socketPath ? { socketPath: policy.socketPath } : {}),
       ...(isHttps
         ? {

@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { CommandError, ensureOverviewDashboard, getBusinessProfile, getMonthlyCost, getProduct, listCatalogResources, listManualMetrics } from "@command/core";
 import { EnterMetricButton, ManualValues } from "@/components/business/business-forms";
-import { AddResourceButton } from "@/components/catalog/catalog-dialogs";
+import { AddResourceButton, EditProductButton } from "@/components/catalog/catalog-dialogs";
+import { ProductAppLink } from "@/components/catalog/product-card";
 import { money } from "@/components/catalog/resource-facts";
 import { ResourceTable } from "@/components/catalog/resource-table";
 import { Crumbs, SectionHead, Stat } from "@/components/cmd/primitives";
@@ -52,7 +53,12 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       path={`/p/${productId}`}
       topBar={<Crumbs items={[{ label: org.personal ? "Personal" : org.name, href: `/o/${org.id}` }, { label: product.name }]} />}
       entity={{ kind: "product", id: product.id, name: product.name, logo: product.icon, canEditLogo: ctx.can("resource:organize", org.id), href: `/p/${product.id}` }}
-      subtitle={<span className="truncate">{product.description || `Product of ${org.personal ? "your personal space" : org.name}`}</span>}
+      subtitle={
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="truncate">{product.description || `Product of ${org.personal ? "your personal space" : org.name}`}</span>
+          {product.url && <ProductAppLink url={product.url} name={product.name} className="lnk inline-flex items-center gap-1.5" />}
+        </span>
+      }
       stats={
         <>
           <Stat value={resources.length} label={resources.length === 1 ? "Resource" : "Resources"} />
@@ -61,7 +67,9 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         </>
       }
       actions={
-        manual && (
+        <>
+        {canOrganize && <EditProductButton product={{ id: product.id, name: product.name, description: product.description, url: product.url }} />}
+        {manual && (
           <EnterMetricButton
             organizationId={org.id}
             products={[{ id: product.id, name: product.name }]}
@@ -70,7 +78,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             canFinance={ctx.can("finance:read", org.id)}
             defaultProductId={product.id}
           />
-        )
+        )}
+        </>
       }
       tabs={
         <>

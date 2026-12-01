@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { BlockedAddressError, classifyAddress, createHttpClient, resolveChecked, type Transport } from "../src/safe-fetch";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { BlockedAddressError, classifyAddress, createHttpClient, pinnedLookup, resolveChecked, type Transport } from "../src/safe-fetch";
 
 const res = (status: number, headers: Record<string, string>, body = "") => ({ status, headers, body: Buffer.from(body) });
 const lookup = (map: Record<string, string[]>) => async (host: string) => (map[host] ?? []).map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
@@ -79,5 +81,25 @@ describe("the client", () => {
     const http = createHttpClient({ allowPrivate: true }, { transport: async () => ({ status: 200, headers: {}, body: Buffer.from("") }), lookup: lookup({ "a.example": ["93.184.216.34"] }) });
     await expect(http.request({ url: "https://user:pass@a.example/" })).rejects.toBeInstanceOf(BlockedAddressError);
     await expect(http.request({ url: "file:///etc/passwd" })).rejects.toBeInstanceOf(BlockedAddressError);
+  });
+});
+
+describe("real requests to a hostname", () => {
+  it("pinnedLookup answers both lookup call shapes Node uses", () => {
+    const l = pinnedLookup({ address: "10.0.0.5", family: 4 });
+    l("svc", { all: true }, (err, a) => expect([err, a]).toEqual([null, [{ address: "10.0.0.5", family: 4 }]]));
+    l("svc", {}, (err, a, f) => expect([err, a, f]).toEqual([null, "10.0.0.5", 4]));
+  });
+
+  it("connects to the checked address when the URL names a host (Node's default transport)", async () => {
+    const server = http.createServer((_req, res) => res.end('{"ok":true}'));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const client = createHttpClient({ allowPrivate: true }, { lookup: lookup({ "docker-proxy": ["127.0.0.1"] }) });
+      expect(await client.json<{ ok: boolean }>({ url: `http://docker-proxy:${port}/version` })).toEqual({ ok: true });
+    } finally {
+      server.close();
+    }
   });
 });

@@ -18,7 +18,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   const { range } = await searchParams;
   const days = parseRange(range);
-  const [{ ctx, db, orgs, summary }, timeZone] = await Promise.all([getShellData(), getViewerTimeZone()]);
+  const [{ ctx, db, orgs, summary, features: { features } }, timeZone] = await Promise.all([getShellData(), getViewerTimeZone()]);
 
   const [expiry, uptime, issues, hosting, rollup, pending, meetings, integrations] = await Promise.all([
     getDomainExpiry(db, ctx, {}, { limit: 6 }),
@@ -73,7 +73,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <>
             <Stat value={summary.totalResources} badge={summary.unassigned ? `${summary.unassigned} unassigned` : undefined} tone="hot" label="Resources" />
             <Stat value={issues.openCount} badge={issues.bySeverity.critical ? `${issues.bySeverity.critical} critical` : undefined} tone="bad" label="Open issues" />
-            {meetings.calendars > 0 && <Stat value={meetings.today.meetings} badge={meetings.today.upcoming ? `${meetings.today.upcoming} to come` : undefined} tone="conn" label={meetings.today.meetings === 1 ? "Meeting today" : "Meetings today"} />}
+            {features.calendar && meetings.calendars > 0 && <Stat value={meetings.today.meetings} badge={meetings.today.upcoming ? `${meetings.today.upcoming} to come` : undefined} tone="conn" label={meetings.today.meetings === 1 ? "Meeting today" : "Meetings today"} />}
             {nextRenewal && <Stat value={nextRenewal.daysLeft} badge="next renewal" tone="warn" label={nextRenewal.daysLeft === 1 ? "Day" : "Days"} />}
           </>
         }
@@ -83,16 +83,20 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </PageHeader>
 
       <PageBody>
+        {(features.calendar || features.sources) && (
         <section aria-labelledby="today-h" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <SectionHead id="today-h">Today</SectionHead>
+            <SectionHead id="today-h">{features.calendar ? "Today" : "Sources"}</SectionHead>
+            {features.calendar && (
             <span className="text-[13px]" style={{ color: "var(--muted)" }}>
               {meetings.calendars ? `${plural(meetings.calendars, "calendar")} · times in ${meetings.timeZone.replace(/_/g, " ")}` : "Your day, from your connected calendars"}
               {meetings.failingSources ? ` · ${plural(meetings.failingSources, "calendar source")} failing` : ""}
             </span>
-            <Link className="pill sm ml-auto" href="/calendar"><CalendarDaysIcon aria-hidden="true" />Calendar</Link>
+            )}
+            {features.calendar && <Link className="pill sm ml-auto" href="/calendar"><CalendarDaysIcon aria-hidden="true" />Calendar</Link>}
           </div>
           <div className="g12">
+            {features.calendar && (
             <section aria-labelledby="agenda-h" className="hc" style={{ gridColumn: "span 5" }}>
               <h3 id="agenda-h" className="disp m-0" style={{ fontSize: 19, fontWeight: 500 }}>Agenda</h3>
               {meetings.calendars === 0 ? (
@@ -103,10 +107,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 <AgendaList events={laterToday} timeZone={meetings.timeZone} empty={meetings.today.meetings ? "Nothing else today." : "Nothing scheduled today."} limit={6} />
               )}
             </section>
+            )}
+            {features.calendar && (
             <div style={{ gridColumn: "span 4" }}>
               <MeetingStatsCard a={meetings} title="Meetings" />
             </div>
-            <section aria-labelledby="attention-h" className="hc" style={{ gridColumn: "span 3" }}>
+            )}
+            {features.sources && (
+            <section aria-labelledby="attention-h" className="hc" style={{ gridColumn: features.calendar ? "span 3" : "span 12" }}>
               <div className="flex items-center gap-2">
                 <h3 id="attention-h" className="disp m-0 flex-1" style={{ fontSize: 19, fontWeight: 500 }}>Integrations</h3>
                 {attention.length > 0 ? (
@@ -138,8 +146,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               )}
               <Link className="lnk mt-auto inline-flex items-center gap-1.5 text-[13px]" href="/connections"><PlugIcon style={{ width: 14, height: 14 }} aria-hidden="true" />{integrations.length ? "Manage connections" : "Connect a service"}</Link>
             </section>
+            )}
           </div>
         </section>
+        )}
 
         <section aria-labelledby="health-h" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -150,12 +160,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <RangePills days={days} className="ml-auto" />
           </div>
           <div className="g12">
+            {features.operations && (
             <div style={{ gridColumn: "span 6" }}>
               <UptimeWidget data={uptime} context={context} orgNames={orgNames} />
             </div>
+            )}
+            {features.operations && (
             <div style={{ gridColumn: "span 6" }}>
               <IssuesWidget data={issues} orgOf={orgOf} />
             </div>
+            )}
             <div style={{ gridColumn: "span 6" }}>
               <DomainExpiryWidget data={expiry} seeAllHref="/resources?type=domain" />
             </div>

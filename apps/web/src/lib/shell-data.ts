@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { getIssues, getNavSummary, listOrganizations } from "@command/core";
+import { getIssues, getMyFeatures, getNavSummary, listOrganizations } from "@command/core";
 import { requireContext } from "@/lib/session";
 
 /**
@@ -9,12 +9,13 @@ import { requireContext } from "@/lib/session";
  */
 export const getShellData = cache(async () => {
   const { ctx, db, session } = await requireContext();
-  const [orgs, summary, issues] = await Promise.all([
+  const [orgs, summary, issues, features] = await Promise.all([
     listOrganizations(db, ctx),
     getNavSummary(db, ctx),
     getIssues(db, ctx, {}, { days: 7 }),
+    getMyFeatures(db, ctx),
   ]);
-  return { ctx, db, session, orgs, summary, issues };
+  return { ctx, db, session, orgs, summary, issues, features };
 });
 
 /**

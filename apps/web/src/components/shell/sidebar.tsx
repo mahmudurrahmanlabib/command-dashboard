@@ -42,6 +42,8 @@ export type SidebarProps = {
   organized: number;
   totalResources: number;
   initialCollapsed: boolean;
+  /** Switched off in Settings → Features: hidden from the menu. */
+  calendar: boolean;
 };
 
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>; match: (p: string) => boolean; count?: number; hot?: boolean };
@@ -54,7 +56,7 @@ function useNav(props: SidebarProps, orgId: string | null) {
       label: "General",
       items: [
         { href: home, label: "Home", icon: HouseIcon, match: (p) => p === "/" || /^\/(o|p|r)\//.test(p) },
-        { href: "/calendar", label: "Calendar", icon: CalendarDaysIcon, match: (p) => p.startsWith("/calendar") },
+        ...(props.calendar ? [{ href: "/calendar", label: "Calendar", icon: CalendarDaysIcon, match: (p: string) => p.startsWith("/calendar") }] : []),
         { href: "/ai", label: "AI", icon: BotIcon, match: (p) => p === "/ai" || p.startsWith("/ai/") },
       ],
     },

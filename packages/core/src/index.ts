@@ -41,3 +41,4 @@ export * from "./people-admin";
 export * from "./connections-admin";
 export * from "./integrations";
 export * from "./business";
+export * from "./features";

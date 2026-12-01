@@ -3,6 +3,7 @@ import {
   CommandError,
   describeWidgetTypes,
   getDashboard,
+  hiddenWidgetIds,
   getDashboardEditor,
   getPendingByOrg,
   getRecentlyResolvedIncidents,
@@ -66,7 +67,7 @@ export async function DashboardScreen({
   subtitle?: React.ReactNode;
   footer?: React.ReactNode;
 }) {
-  const [{ ctx, db, session, orgs, summary }, timeZone] = await Promise.all([getShellData(), getViewerTimeZone()]);
+  const [{ ctx, db, session, orgs, summary, features }, timeZone] = await Promise.all([getShellData(), getViewerTimeZone()]);
   // The range pills re-read every ranged widget (uptime, issues, metrics, AI usage) for 7, 30 or 90 days.
   const d = await getDashboard(db, ctx, dashboardId, { timeZone, days: range ? parseRange(range) : undefined }).catch((e) => {
     if (e instanceof CommandError && e.code === "not_found") notFound();
@@ -118,6 +119,7 @@ export async function DashboardScreen({
         org={{ id: orgId, name: orgName, logo: org?.logo ?? null, canEditLogo: ctx.can("org:update", orgId) }}
         iconSearch={iconSearchEnabled()}
         layout={layout}
+        hiddenWidgetIds={hiddenWidgetIds(layout, features.features)}
         data={data}
         canEdit={d.canEdit}
         widgetDefs={widgetDefs}

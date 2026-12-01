@@ -24,7 +24,7 @@ export default async function OrganizationHome({ params, searchParams }: { param
   const [{ orgId }, { range, product }] = await Promise.all([params, searchParams]);
   // Old links to a product's overview on the organization page.
   if (product) redirect(`/p/${encodeURIComponent(product)}`);
-  const { ctx, db, orgs } = await getShellData();
+  const { ctx, db, orgs, features: { features } } = await getShellData();
   const org = orgs.find((o) => o.id === orgId);
   if (!org) notFound();
 
@@ -61,6 +61,7 @@ export default async function OrganizationHome({ params, searchParams }: { param
 
   const footer = (
     <>
+      {features.products && (
       <section aria-labelledby="sec-products" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2.5">
           <SectionHead id="sec-products" count={products.length || undefined}>{personal ? "Your products" : "Products"}</SectionHead>
@@ -77,7 +78,9 @@ export default async function OrganizationHome({ params, searchParams }: { param
           </p>
         )}
       </section>
+      )}
 
+      {features.resources && (
       <section aria-labelledby="sec-resources" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2.5">
           <SectionHead id="sec-resources" count={loose.length || undefined}>{personal ? "Your resources" : "Resources not in a product"}</SectionHead>
@@ -92,6 +95,7 @@ export default async function OrganizationHome({ params, searchParams }: { param
           </p>
         )}
       </section>
+      )}
 
       {manual && manual.length > 0 && (
         <details className="card p-5">

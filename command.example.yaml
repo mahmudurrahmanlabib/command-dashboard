@@ -15,6 +15,14 @@
 
 version: 1
 
+# What everyone sees unless they choose otherwise (each person picks their own when they first
+# sign in, and changes it in Settings → Features). Left out: on. Keys: money, growth, operations,
+# schedule, sources, products, resources, calendar.
+# features:
+#   calendar: false
+#   money: false
+#   growth: false
+
 # Every person also gets a "Personal" space that only they can see, for things that
 # belong to no team. Set to false to turn them off (their data is kept).
 personal_spaces: true

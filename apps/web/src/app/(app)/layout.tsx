@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { getShellData } from "@/lib/shell-data";
 import { ORG_COOKIE, SIDEBAR_COOKIE, TZ_COOKIE } from "@/lib/ui-prefs";
@@ -7,7 +8,9 @@ import { ORG_COOKIE, SIDEBAR_COOKIE, TZ_COOKIE } from "@/lib/ui-prefs";
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [{ orgs, summary }, jar] = await Promise.all([getShellData(), cookies()]);
+  const [{ orgs, summary, features }, jar] = await Promise.all([getShellData(), cookies()]);
+  // New people choose what they need first (Settings → Features changes it later).
+  if (features.needsOnboarding) redirect("/welcome");
   return (
     <AppShell
       initialOrgId={orgs.find((o) => o.id === decodeURIComponent(jar.get(ORG_COOKIE)?.value ?? ""))?.id ?? null}
@@ -27,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         organized: summary.organized,
         totalResources: summary.totalResources,
         initialCollapsed: jar.get(SIDEBAR_COOKIE)?.value === "rail",
+        calendar: features.features.calendar,
       }}
     >
       {children}

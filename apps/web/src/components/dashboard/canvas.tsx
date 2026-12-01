@@ -62,6 +62,8 @@ type Props = {
   org: { id: string; name: string; logo: string | null; canEditLogo: boolean };
   iconSearch: boolean;
   layout: Layout;
+  /** Widgets the viewer switched off in Settings → Features: hidden when viewing, shown (and kept) when editing. */
+  hiddenWidgetIds?: string[];
   data: WidgetData;
   canEdit: boolean;
   widgetDefs: WidgetDef[];
@@ -129,7 +131,15 @@ export function DashboardCanvas(props: Props) {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void el.requestFullscreen?.().catch(() => toast.error("This browser doesn't allow full screen here"));
   };
-  const layout = editing ? draft : props.layout;
+  const viewLayout = useMemo(() => {
+    const hidden = new Set(props.hiddenWidgetIds ?? []);
+    if (!hidden.size) return props.layout;
+    const widgets = props.layout.widgets.filter((w) => !hidden.has(w.id));
+    // A section whose every widget is switched off goes too; one that was already empty stays.
+    const sections = props.layout.sections.filter((s) => !props.layout.widgets.some((w) => w.sectionId === s.id) || widgets.some((w) => w.sectionId === s.id));
+    return { ...props.layout, sections, widgets };
+  }, [props.layout, props.hiddenWidgetIds]);
+  const layout = editing ? draft : viewLayout;
   const defs = useMemo(() => new Map(props.widgetDefs.map((d) => [d.type, d])), [props.widgetDefs]);
 
   // Widgets added during editing render with whatever data the page already has.
@@ -283,9 +293,9 @@ export function DashboardCanvas(props: Props) {
 
         {sections.length === 0 && !editing && (
           <div className="card p-10 text-center">
-            <p className="disp m-0 text-xl" style={{ fontWeight: 500 }}>This dashboard is empty</p>
+            <p className="disp m-0 text-xl" style={{ fontWeight: 500 }}>{props.layout.sections.length ? "Everything here is switched off" : "This dashboard is empty"}</p>
             <p className="m-0 mt-1" style={{ color: "var(--muted)" }}>
-              {props.canEdit ? "Choose Edit in the top bar, then Edit layout, to add sections and widgets. Or ask your AI to design it." : "Nobody has added anything here yet."}
+              {props.layout.sections.length ? <>Turn parts back on in <Link className="lnk" href="/settings#features">Settings → Features</Link>.</> : props.canEdit ? "Choose Edit in the top bar, then Edit layout, to add sections and widgets. Or ask your AI to design it." : "Nobody has added anything here yet."}
             </p>
           </div>
         )}
