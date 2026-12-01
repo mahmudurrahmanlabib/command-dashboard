@@ -204,7 +204,7 @@ function ConnectionCard({
   }[status];
   const id = `conn-${c.id}`;
   const notes = stateNotes(c.state);
-  const appUrl = def?.appUrl?.(c.config as never);
+  const appUrl = c.appUrl;
   return (
     <article className="hc" style={{ gridColumn: "span 6", opacity: c.enabled ? 1 : 0.75 }} aria-labelledby={id}>
       <div className="flex items-center gap-3">

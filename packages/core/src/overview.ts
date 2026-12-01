@@ -8,6 +8,7 @@ import { and, count, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "dr
 import { schema, type Tx } from "@command/db";
 import { visibleResourceCondition, type AuthContext } from "./authz";
 import { listChangeSets, type ChangeSetView } from "./changesets/apply";
+import { getConnector } from "./connector-registry";
 
 export type OrgCounts = { dashboards: number; products: number; resources: number; rules: number; connections: number };
 
@@ -302,12 +303,28 @@ export async function listConnections(db: Tx, ctx: AuthContext, organizationId?:
     return {
       ...r,
       config: { accountId, host: redactHost(host), accountName } as Record<string, unknown>,
+      // Built here from the full config: the page only gets the redacted keys above.
+      appUrl: connectionAppUrl(r.provider, r.config),
       manageable: ctx.canManageConnection(r.id),
       resources: c?.total ?? 0,
       unassigned: c?.unassigned ?? 0,
       missing: c?.missing ?? 0,
     };
   });
+}
+
+/** The provider's own web app for a connection, or undefined when its settings don't give one. */
+export function connectionAppUrl(provider: string, config: unknown): string | undefined {
+  const def = getConnector(provider);
+  if (!def?.appUrl) return undefined;
+  const parsed = def.configSchema.safeParse(config ?? {});
+  if (!parsed.success) return undefined;
+  try {
+    const url = def.appUrl(parsed.data as never);
+    return url && /^https?:\/\//i.test(url) ? url : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
