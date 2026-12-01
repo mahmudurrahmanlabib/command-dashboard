@@ -86,6 +86,8 @@ type Props = {
   subtitle?: React.ReactNode;
   /** Shown under the widgets, outside the grid. */
   footer?: React.ReactNode;
+  /** Shown above everything else on the page, outside the grid (an organization's products). Hidden while editing. */
+  top?: React.ReactNode;
   /** Tabs under the header (an organization's or product's page). */
   tabs?: React.ReactNode;
   /** Whose page this is, when not the organization's: a product's Overview shows the product. */
@@ -288,6 +290,7 @@ export function DashboardCanvas(props: Props) {
       </PageHeader>
 
       <PageBody>
+        {!editing && props.top}
         {props.tabs}
         {props.banner}
 
