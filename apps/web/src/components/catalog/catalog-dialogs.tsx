@@ -6,10 +6,10 @@
  */
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
-import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { MoveTargets } from "@command/core";
-import { createProductAction, createResourceAction } from "@/app/actions";
+import { createProductAction, createResourceAction, updateProductAction } from "@/app/actions";
 import { moveResourceAction } from "@/app/(app)/resources/actions";
 import { ResourceFields, readResourceForm } from "@/components/catalog/resource-form";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -150,7 +150,7 @@ export function NewProductButton({ orgs, defaultOrgId, size }: { orgs: { id: str
   const [orgId, setOrgId] = useState(defaultOrgId ?? (orgs.length === 1 ? orgs[0]!.id : ""));
   const [pending, start] = useTransition();
   const router = useRouter();
-  const ids = { org: useId(), name: useId(), desc: useId() };
+  const ids = { org: useId(), name: useId(), desc: useId(), url: useId() };
   if (!orgs.length) return null;
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -158,9 +158,10 @@ export function NewProductButton({ orgs, defaultOrgId, size }: { orgs: { id: str
     const fd = new FormData(e.currentTarget);
     const name = String(fd.get("name") ?? "").trim();
     const description = String(fd.get("description") ?? "").trim() || undefined;
+    const url = String(fd.get("url") ?? "").trim() || undefined;
     if (!orgId || !name) return;
     start(async () => {
-      const res = await createProductAction(orgId, name, description);
+      const res = await createProductAction(orgId, name, description, url);
       if (!res.ok) return void toast.error(res.error);
       toast.success(`Created ${name}.`);
       setOpen(false);
@@ -205,7 +206,75 @@ export function NewProductButton({ orgs, defaultOrgId, size }: { orgs: { id: str
             </label>
             <input id={ids.desc} name="description" className="inp" maxLength={500} autoComplete="off" />
           </div>
+          <ProductUrlField id={ids.url} />
           <Actions onCancel={() => setOpen(false)} pending={pending} label="Create product" pendingLabel="Creating…" disabled={!orgId} />
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ProductUrlField({ id, defaultValue }: { id: string; defaultValue?: string | null }) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>
+        App address <span style={{ color: "var(--faint)", fontWeight: 400 }}>(optional)</span>
+      </label>
+      <input id={id} name="url" type="url" className="inp" maxLength={2000} placeholder="https://app.example.com" defaultValue={defaultValue ?? ""} autoComplete="off" />
+      <span className="text-[12.5px]" style={{ color: "var(--muted)" }}>Where the product itself runs. Its card links straight there.</span>
+    </div>
+  );
+}
+
+/* ---- Edit product ---------------------------------------------------------- */
+
+export function EditProductButton({ product }: { product: { id: string; name: string; description: string | null; url: string | null } }) {
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const ids = { name: useId(), desc: useId(), url: useId() };
+
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const input = {
+      name: String(fd.get("name") ?? "").trim(),
+      description: String(fd.get("description") ?? "").trim(),
+      url: String(fd.get("url") ?? "").trim(),
+    };
+    if (!input.name) return;
+    start(async () => {
+      const res = await updateProductAction(product.id, input);
+      if (!res.ok) return void toast.error(res.error);
+      toast.success("Product saved.");
+      setOpen(false);
+      router.refresh();
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <button type="button" className="pill">
+          <PencilIcon aria-hidden="true" />
+          Edit product
+        </button>
+      </DialogTrigger>
+      <DialogContent className="gap-5 p-5 sm:max-w-md" style={DIALOG_STYLE}>
+        <DialogHead title="Edit product" description="Its name, what it is, and where its app runs." />
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <div className="field">
+            <label htmlFor={ids.name}>Name</label>
+            <input id={ids.name} name="name" className="inp" required maxLength={120} defaultValue={product.name} autoComplete="off" />
+          </div>
+          <div className="field">
+            <label htmlFor={ids.desc}>
+              Description <span style={{ color: "var(--faint)", fontWeight: 400 }}>(optional)</span>
+            </label>
+            <input id={ids.desc} name="description" className="inp" maxLength={500} defaultValue={product.description ?? ""} autoComplete="off" />
+          </div>
+          <ProductUrlField id={ids.url} defaultValue={product.url} />
+          <Actions onCancel={() => setOpen(false)} pending={pending} label="Save" pendingLabel="Saving…" />
         </form>
       </DialogContent>
     </Dialog>

@@ -82,10 +82,11 @@ export function CreateProductButton({ organizationId, style = "pill" }: { organi
       <Frame title="New product" description="Products group an organization's resources: its domains, apps, servers and repositories.">
         <form
           className="flex flex-col gap-4"
-          action={(fd) => run(() => createProductAction(organizationId, String(fd.get("name")), String(fd.get("description") || "") || undefined), () => { setOpen(false); toast.success("Product created"); })}
+          action={(fd) => run(() => createProductAction(organizationId, String(fd.get("name")), String(fd.get("description") || "") || undefined, String(fd.get("url") || "").trim() || undefined), () => { setOpen(false); toast.success("Product created"); })}
         >
           <Field id="p-name" label="Name"><input id="p-name" name="name" className="inp" placeholder="e.g. AtlasAgents" required autoFocus /></Field>
           <Field id="p-desc" label="Description"><textarea id="p-desc" name="description" rows={2} className="inp" style={{ height: "auto", padding: "12px 14px" }} /></Field>
+          <Field id="p-url" label="App address (optional)"><input id="p-url" name="url" type="url" className="inp" placeholder="https://app.example.com" maxLength={2000} /></Field>
           <Actions pending={pending} label="Create product" busy="Creating…" />
         </form>
       </Frame>

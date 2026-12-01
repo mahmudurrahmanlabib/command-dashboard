@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ExternalLinkIcon } from "lucide-react";
 import type { ProductCard } from "@command/core";
 import { NotchArrow } from "@/components/cmd/primitives";
 import { plural } from "@/components/catalog/catalog-bits";
@@ -27,6 +28,7 @@ export function ProductCardView({ product: p, orgName, iconSearch }: { product: 
         <span className="truncate" style={{ color: "var(--muted)" }}>
           {p.description || `Product at ${orgName}`}
         </span>
+        {p.url && <ProductAppLink url={p.url} name={p.name} />}
       </div>
       <div className="mt-auto flex flex-wrap items-end justify-between gap-3.5">
         <div className="flex min-w-0 flex-col gap-2">
@@ -57,5 +59,21 @@ export function ProductCardView({ product: p, orgName, iconSearch }: { product: 
         )}
       </div>
     </article>
+  );
+}
+
+/** The product's own app, opened in a new tab. Only http(s) addresses get here (core checks them). */
+export function ProductAppLink({ url, name, className }: { url: string; name: string; className?: string }) {
+  let host = url;
+  try {
+    host = new URL(url).host;
+  } catch {
+    return null;
+  }
+  return (
+    <a className={className ?? "lnk mt-1 inline-flex w-fit items-center gap-1.5 text-[13.5px] font-medium"} href={url} target="_blank" rel="noreferrer noopener" aria-label={`Open ${name} (${host}) in a new tab`}>
+      <ExternalLinkIcon style={{ width: 14, height: 14 }} aria-hidden="true" />
+      Open {host}
+    </a>
   );
 }

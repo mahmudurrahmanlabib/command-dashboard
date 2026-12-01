@@ -16,6 +16,7 @@ The source of truth for the product is the PRD v1.0 plus `docs/prd/v1.1-changes.
 - **Integrations** (ADR-0013): a connector is one definition in `packages/core/src/connectors/`, registered in `connector-registry.ts`. It reaches the network only through `ctx.fetch` (`safe-fetch.ts`), throws `ConnectorError` with a message a person can act on, and never returns a credential. Each part of its output applies on its own; an empty list applies only after a normal return.
 - **Metrics** (ADR-0014): absent is not zero (show *Not connected*), never add different currencies, derived figures carry `derived`, and sensitive series need `finance:read`. Usage and cost only where a provider reports them (ADR-0016).
 - **Share links** (ADR-0017): shared dashboards open only through `getSharedDashboard` (core builds `AuthContext.forShare` and redacts). Never build a share context in `apps/web`.
+- **Features** (ADR-0018): what a person sees comes from `getMyFeatures` (instance defaults in command.yaml, then their own choices). Switching off only hides: never remove widgets from a stored layout for it; pass `hiddenWidgetIds` to the canvas, which shows everything while editing.
 - **UI follows the "Command — Core Loop" design canvas** (ADR-0010). Use the design tokens and classes in `globals.css` (`--muted` is a text color), the wrappers in `components/cmd/`, and the shell in `components/shell/`. Every `(app)` page renders `<OrgScope>`, then `<TopBar>`, `PageHeader`, `PageBody`. Design new screens on the canvas first.
 
 ## Commands

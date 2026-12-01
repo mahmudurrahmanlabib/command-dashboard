@@ -21,6 +21,7 @@ import { ORG_ROLES, type OrgRole } from "./authz";
 import { recordAudit } from "./audit";
 import { getConnector, knownProviders } from "./connector-registry";
 import { encryptSecret } from "./crypto";
+import { FEATURE_KEYS, setInstanceFeatureDefaults, type FeatureKey } from "./features";
 import { ensureDefaultWorkspace } from "./orgs";
 
 const USERNAME = /^[a-z0-9][a-z0-9._-]{1,39}$/;
@@ -81,6 +82,14 @@ export const commandConfigSchema = z
     users: z.array(userSchema).min(1, "Declare at least one user"),
     organizations: z.array(organizationSchema).default([]),
     connections: z.array(connectionSchema).default([]),
+    /**
+     * What everyone sees unless they choose otherwise (ADR-0018): money, growth, operations,
+     * schedule, sources, products, resources, calendar. Left out: on.
+     */
+    features: z
+      .object(Object.fromEntries(FEATURE_KEYS.map((k) => [k, z.boolean().optional()])) as Record<FeatureKey, z.ZodOptional<z.ZodBoolean>>)
+      .strict()
+      .default({}),
   })
   .strict()
   .superRefine((c, ctx) => {
@@ -199,6 +208,7 @@ export async function syncCommandConfig(db: Database, config: CommandConfig, pas
   }
 
   await db.transaction(async (tx) => {
+    await setInstanceFeatureDefaults(tx, config.features);
     const now = new Date();
     const userIds = new Map<string, string>();
 

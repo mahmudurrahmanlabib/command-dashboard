@@ -111,6 +111,30 @@ export const personSettings = pgTable("person_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * What a person wants to see (ADR-0018): parts of Command they switched on or
+ * off, chosen when they first sign in and changed later in Settings. Keys they
+ * never chose follow the instance defaults (`features` in command.yaml).
+ */
+export const userPreferences = pgTable("user_preferences", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** { money: false, calendar: true, ... }: only the keys the person chose. */
+  features: jsonb("features").$type<Record<string, boolean>>().notNull().default({}),
+  /** When they finished (or skipped) the first-sign-in choice. null: show it. */
+  onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Instance-wide settings from command.yaml. One row, id "instance". */
+export const instanceSettings = pgTable("instance_settings", {
+  id: text("id").primaryKey(),
+  /** Feature defaults for everyone: { calendar: false, ... }. Missing keys are on. */
+  features: jsonb("features").$type<Record<string, boolean>>().notNull().default({}),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /* -------------------------------------------------------------------------- */
 /* Workspaces and products                                                    */
 /* -------------------------------------------------------------------------- */
@@ -146,6 +170,8 @@ export const product = pgTable(
     description: text("description"),
     icon: text("icon"),
     color: text("color"),
+    /** The product's own app or site (http/https), opened from its card and page. */
+    url: text("url"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("product_org_slug_uq").on(t.organizationId, t.slug)],

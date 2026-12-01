@@ -9,7 +9,7 @@ import { z } from "zod";
 import { newId, schema, type Tx } from "@command/db";
 import { visibleResourceCondition, type AuthContext } from "./authz";
 import { recordAudit } from "./audit";
-import { notFound } from "./errors";
+import { CommandError, notFound } from "./errors";
 import { listOrganizations } from "./orgs";
 import { RULE_FACTS_HELP, ruleMatchSchema } from "./rules";
 import { cleanDetails, resourceDetailsSchema, withDetails } from "./resource-details";
@@ -123,6 +123,7 @@ export async function listProducts(db: Tx, ctx: AuthContext, organizationId?: st
       slug: schema.product.slug,
       description: schema.product.description,
       color: schema.product.color,
+      url: schema.product.url,
       logo: schema.product.icon,
       // Fully qualified on purpose: Drizzle drops table names in single-table selects.
       resourceCount: sql<number>`(select count(*)::int from "resource" where "resource"."product_id" = "product"."id")`,
@@ -206,10 +207,33 @@ export async function createResource(db: Tx, ctx: AuthContext, input: z.input<ty
   return id;
 }
 
-export async function createProduct(db: Tx, ctx: AuthContext, input: { organizationId: string; name: string; description?: string }) {
+/** An http(s) address, or null. Anything else (javascript:, data:, a bare word) is refused. */
+export const productUrlSchema = z
+  .string()
+  .trim()
+  .max(2000)
+  .transform((v) => v || null)
+  .refine((v) => v === null || /^https?:\/\/[^\s]+$/i.test(v), "Use an address that starts with https:// or http://")
+  .nullable()
+  .optional();
+
+function parseProduct(input: unknown) {
+  const r = productInput.safeParse(input);
+  if (!r.success) throw new CommandError("invalid", r.error.issues[0]?.message ?? "Check the product's details");
+  return r.data;
+}
+
+const productInput = z.object({
+  name: z.string().trim().min(1, "Give the product a name").max(120),
+  description: z.string().trim().max(500).optional().nullable(),
+  url: productUrlSchema,
+});
+
+export async function createProduct(db: Tx, ctx: AuthContext, input: { organizationId: string; name: string; description?: string; url?: string | null }) {
   ctx.assert("resource:organize", input.organizationId);
+  const data = parseProduct(input);
   const id = newId("product");
-  await db.insert(schema.product).values({ id, organizationId: input.organizationId, name: input.name.trim(), slug: slugify(input.name), description: input.description });
+  await db.insert(schema.product).values({ id, organizationId: input.organizationId, name: data.name, slug: slugify(data.name), description: data.description || null, url: data.url ?? null });
   await recordAudit(db, {
     actorUserId: ctx.principal.userId,
     via: ctx.principal.via,
@@ -220,6 +244,25 @@ export async function createProduct(db: Tx, ctx: AuthContext, input: { organizat
     result: "success",
   });
   return id;
+}
+
+/** Change a product's name, description and app address. Its slug (and links to it) stay. */
+export async function updateProduct(db: Tx, ctx: AuthContext, id: string, input: { name: string; description?: string | null; url?: string | null }) {
+  const [row] = await db.select().from(schema.product).where(eq(schema.product.id, id));
+  if (!row || !ctx.can("resource:read", row.organizationId)) throw notFound("Product");
+  ctx.assert("resource:organize", row.organizationId);
+  const data = parseProduct(input);
+  await db.update(schema.product).set({ name: data.name, description: data.description || null, url: data.url ?? null }).where(eq(schema.product.id, id));
+  await recordAudit(db, {
+    actorUserId: ctx.principal.userId,
+    via: ctx.principal.via,
+    organizationId: row.organizationId,
+    action: "product.updated",
+    targetType: "product",
+    targetId: id,
+    result: "success",
+    details: { name: data.name, url: data.url ?? null },
+  });
 }
 
 /**

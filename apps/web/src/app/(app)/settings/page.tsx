@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { MonitorSmartphoneIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react";
-import { getPeopleAndAccess, listOwnSessions, listPeople } from "@command/core";
+import { FEATURES, getPeopleAndAccess, listOwnSessions, listPeople } from "@command/core";
+import { FeatureSwitches } from "@/components/features/feature-switches";
 import { AddPersonButton, NewOrganizationButton } from "@/components/admin/manage";
 import { ConfigStatusChip, ConfigYaml } from "@/components/admin/config-yaml";
 import { EveryoneCard, PersonAvatar, RemovedCard } from "@/components/admin/people";
@@ -19,7 +20,7 @@ import { connectedClients } from "./ai-clients";
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  const { ctx, db, session, orgs } = await getShellData();
+  const { ctx, db, session, orgs, features } = await getShellData();
   const [people, everyone_, clients, sessions] = await Promise.all([
     getPeopleAndAccess(db, ctx),
     listPeople(db, ctx),
@@ -59,6 +60,17 @@ export default async function SettingsPage() {
       </PageHeader>
 
       <PageBody>
+        {/* Features ------------------------------------------------------------- */}
+        <section aria-labelledby="feat-h" id="features" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <SectionHead id="feat-h">Features</SectionHead>
+            <span style={{ color: "var(--muted)", fontSize: 13 }}>What you see in Command. Only for you; switching one off only hides it</span>
+          </div>
+          <div className="card p-4 sm:p-5">
+            <FeatureSwitches options={FEATURES.map((f) => ({ ...f }))} initial={features.features} defaults={features.defaults} mode="settings" />
+          </div>
+        </section>
+
         {/* Account and security ------------------------------------------------ */}
         <section aria-labelledby="acct-h" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

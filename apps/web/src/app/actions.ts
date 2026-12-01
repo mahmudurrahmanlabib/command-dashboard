@@ -18,6 +18,8 @@ import {
   saveDashboardLayout,
   setAiAccess,
   setLogo,
+  setMyFeatures,
+  updateProduct,
   updateResource,
   type AuthContext,
   type LogoTarget,
@@ -45,15 +47,32 @@ async function attempt<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   }
 }
 
-export async function createProductAction(organizationId: string, name: string, description?: string) {
+export async function createProductAction(organizationId: string, name: string, description?: string, url?: string) {
   return attempt(async () => {
     const { ctx, db } = await requireContext();
-    const id = await createProduct(db, ctx, { organizationId, name, description });
+    const id = await createProduct(db, ctx, { organizationId, name, description, url });
     // A product named after something in dashboard-icons ("Vaultwarden") gets its logo. Never fails the creation.
     const icon = await iconFor({ name });
     if (icon) await downloadIcon(icon).then((bytes) => setLogo(db, ctx, { kind: "product", id }, { bytes, source: icon })).catch(() => undefined);
     revalidatePath(`/o/${organizationId}`);
     return { id };
+  });
+}
+
+export async function updateProductAction(id: string, input: { name: string; description?: string; url?: string }) {
+  return attempt(async () => {
+    const { ctx, db } = await requireContext();
+    await updateProduct(db, ctx, id, input);
+    revalidatePath("/", "layout");
+  });
+}
+
+/** Settings → Features, and the first-sign-in choice (`onboarded`). */
+export async function setMyFeaturesAction(features: Record<string, boolean>, onboarded = false) {
+  return attempt(async () => {
+    const { ctx, db } = await requireContext();
+    await setMyFeatures(db, ctx, { features, onboarded });
+    revalidatePath("/", "layout");
   });
 }
 

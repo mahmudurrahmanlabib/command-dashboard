@@ -304,6 +304,8 @@ export type ProductCard = {
   name: string;
   description: string | null;
   logo: string | null;
+  /** The product's own app or site, opened from its card. */
+  url: string | null;
   canOrganize: boolean;
   resources: { id: string; name: string; type: string; status: "active" | "missing"; issue: "critical" | "warning" | "info" | null }[];
   counts: Record<string, number>;
@@ -330,6 +332,7 @@ async function productCards(db: Tx, ctx: AuthContext, orgIds: string[]): Promise
       name: schema.product.name,
       description: schema.product.description,
       logo: schema.product.icon,
+      url: schema.product.url,
     })
     .from(schema.product)
     .where(inArray(schema.product.organizationId, orgIds))
