@@ -44,6 +44,7 @@ export async function DashboardScreen({
   range,
   path,
   footer,
+  top,
   topBar,
   actions,
   subtitle,
@@ -66,6 +67,8 @@ export async function DashboardScreen({
   actions?: React.ReactNode;
   subtitle?: React.ReactNode;
   footer?: React.ReactNode;
+  /** Above the dashboard (an organization's products). */
+  top?: React.ReactNode;
 }) {
   const [{ ctx, db, session, orgs, summary, features }, timeZone] = await Promise.all([getShellData(), getViewerTimeZone()]);
   // The range pills re-read every ranged widget (uptime, issues, metrics, AI usage) for 7, 30 or 90 days.
@@ -132,6 +135,7 @@ export async function DashboardScreen({
         actions={actions}
         subtitle={subtitle}
         footer={footer}
+        top={top}
         tabs={tabs}
         entity={entity}
         extras={{

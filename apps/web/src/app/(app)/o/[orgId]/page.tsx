@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { GlobeIcon, SettingsIcon } from "lucide-react";
 import { CommandError, ensureOverviewDashboard, getBusinessProfile, listCatalogResources, listManualMetrics, listProductCards } from "@command/core";
 import { EnterMetricButton, ManualValues } from "@/components/business/business-forms";
-import { ProductCardView } from "@/components/catalog/product-card";
+import { ProductsSection } from "@/components/catalog/products-section";
 import { ResourceTable } from "@/components/catalog/resource-table";
 import { Chip, SectionHead, Stat } from "@/components/cmd/primitives";
 import { DashboardScreen } from "@/components/dashboard/dashboard-screen";
@@ -59,27 +59,19 @@ export default async function OrganizationHome({ params, searchParams }: { param
     </span>
   );
 
+  const top = features.products ? (
+    <ProductsSection
+      products={products}
+      orgNameOf={() => (personal ? "Personal" : org.name)}
+      title={personal ? "Your products" : "Products"}
+      action={canOrganize ? <CreateProductButton organizationId={orgId} style="sm" /> : undefined}
+      empty={personal ? "No products yet. A product groups the things behind one project of yours: its domain, server, repository." : "No products yet. A product groups the domains, apps and servers behind one thing you build."}
+      iconSearch={iconSearch}
+    />
+  ) : null;
+
   const footer = (
     <>
-      {features.products && (
-      <section aria-labelledby="sec-products" className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <SectionHead id="sec-products" count={products.length || undefined}>{personal ? "Your products" : "Products"}</SectionHead>
-          <span className="text-[13px]" style={{ color: "var(--muted)" }}>Open one for its dashboard and every resource in it</span>
-          {canOrganize && <span className="ml-auto"><CreateProductButton organizationId={orgId} style="sm" /></span>}
-        </div>
-        {products.length ? (
-          <div className="g12">
-            {products.map((p) => <ProductCardView key={p.id} product={p} orgName={personal ? "Personal" : org.name} iconSearch={iconSearch} />)}
-          </div>
-        ) : (
-          <p className="m-0 p-6 text-center" style={{ borderRadius: 22, border: "1.5px dashed var(--line2)", color: "var(--muted)" }}>
-            {personal ? "No products yet. A product groups the things behind one project of yours: its domain, server, repository." : "No products yet. A product groups the domains, apps and servers behind one thing you build."}
-          </p>
-        )}
-      </section>
-      )}
-
       {features.resources && (
       <section aria-labelledby="sec-resources" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -130,6 +122,7 @@ export default async function OrganizationHome({ params, searchParams }: { param
           </Link>
         </>
       }
+      top={top}
       footer={footer}
     />
   );

@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { CalendarDaysIcon, PlugIcon } from "lucide-react";
-import { getDomainExpiry, getHosting, getIssues, getMeetingAnalytics, getOrgHealthRollup, getPendingByOrg, getResourceHealthContext, getUptime, listIntegrations } from "@command/core";
+import { getDomainExpiry, getHosting, getIssues, getMeetingAnalytics, getOrgHealthRollup, getPendingByOrg, getResourceHealthContext, getUptime, listIntegrations, listProductCards } from "@command/core";
 import { MeetingStatsCard } from "@/components/calendar/meeting-stats";
 import { Chip, PageBody, PageHeader, PageTitle, SectionHead, Stat, ago } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { AgendaList } from "@/components/connected/feeds";
 import { DomainExpiryWidget, HostingWidget, IssuesWidget, UptimeWidget } from "@/components/health/health-widgets";
 import { OrgCard } from "@/components/home/org-card";
+import { NewProductButton } from "@/components/catalog/catalog-dialogs";
+import { ProductsSection } from "@/components/catalog/products-section";
+import { iconSearchEnabled } from "@/lib/icon-search";
 import { RangePills, parseRange } from "@/components/home/range-pills";
 import { OrgScope } from "@/components/shell/org-scope";
 import { TodayDate, TopBar } from "@/components/shell/top-bar";
@@ -20,7 +23,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const days = parseRange(range);
   const [{ ctx, db, orgs, summary, features: { features } }, timeZone] = await Promise.all([getShellData(), getViewerTimeZone()]);
 
-  const [expiry, uptime, issues, hosting, rollup, pending, meetings, integrations] = await Promise.all([
+  const [expiry, uptime, issues, hosting, rollup, pending, meetings, integrations, productCards] = await Promise.all([
     getDomainExpiry(db, ctx, {}, { limit: 6 }),
     getUptime(db, ctx, {}, { days }),
     getIssues(db, ctx, {}, { days }),
@@ -29,6 +32,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getPendingByOrg(db, ctx),
     getMeetingAnalytics(db, ctx, { timeZone }),
     listIntegrations(db, ctx),
+    features.products ? listProductCards(db, ctx) : Promise.resolve({ products: [], canCreateIn: [] as string[] }),
   ]);
   const nowIso = new Date().toISOString();
   const laterToday = meetings.today.agenda.filter((e) => e.endsAt > nowIso);
@@ -83,6 +87,20 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </PageHeader>
 
       <PageBody>
+        {features.products && (
+          <ProductsSection
+            products={productCards.products}
+            orgNameOf={(id) => {
+              const o = orgs.find((x) => x.id === id);
+              return o?.personal ? "Personal" : o?.name ?? "an organization";
+            }}
+            hint={teams.length > 1 ? "Every product you can see, across organizations" : "Open one for its dashboard and every resource in it"}
+            action={productCards.canCreateIn.length ? <NewProductButton orgs={orgs.filter((o) => productCards.canCreateIn.includes(o.id)).map((o) => ({ id: o.id, name: o.personal ? "Personal" : o.name }))} size="sm" /> : undefined}
+            empty={productCards.canCreateIn.length ? "No products yet. A product groups the domains, apps and servers behind one thing you build." : undefined}
+            iconSearch={iconSearchEnabled()}
+          />
+        )}
+
         {(features.calendar || features.sources) && (
         <section aria-labelledby="today-h" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2.5">
