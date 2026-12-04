@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { SearchIcon, SearchXIcon } from "lucide-react";
@@ -5,8 +6,10 @@ import { accountHoldings, listAccountOptions, listCatalogResources, listProducts
 import { Crumbs, PageBody, PageHeader, PageTitle, Stat } from "@/components/cmd/primitives";
 import { CATEGORIES, CATEGORY_KEYS, ResourceViews, categoryOf, type CategoryKey } from "@/components/catalog/resource-table";
 import { TYPE_ORDER, TYPE_PLURAL } from "@/components/catalog/resource-facts";
+import { OrgScope } from "@/components/shell/org-scope";
 import { TopBar } from "@/components/shell/top-bar";
 import { getOrgFilter, getShellData } from "@/lib/shell-data";
+import { ORG_COOKIE } from "@/lib/ui-prefs";
 import { cn } from "@/lib/utils";
 
 type Params = { org?: string; view?: CategoryKey; type?: string; status?: string; q?: string };
@@ -44,9 +47,12 @@ export async function ResourcesScreen({ raw, view: viewParam }: { raw: RawSearch
   const status = one(raw.status) === "active" || one(raw.status) === "missing" ? (one(raw.status) as "active" | "missing") : undefined;
   const q = one(raw.q)?.slice(0, 200);
 
-  const [{ ctx, db, orgs }, orgId] = await Promise.all([getShellData(), getOrgFilter(raw)]);
+  const [{ ctx, db, orgs }, urlOrgId, jar] = await Promise.all([getShellData(), getOrgFilter(raw), cookies()]);
   // An organization's resources are on its home.
-  if (orgId && !view && !type && !status && !q) redirect(`/o/${orgId}`);
+  if (urlOrgId && !view && !type && !status && !q) redirect(`/o/${urlOrgId}`);
+  // Without ?org=, show the organization picked in the top bar (?org=all shows everything).
+  const pickedOrgId = one(raw.org) === "all" ? null : orgs.find((o) => o.id === decodeURIComponent(jar.get(ORG_COOKIE)?.value ?? ""))?.id ?? null;
+  const orgId = urlOrgId ?? pickedOrgId;
   const [data, products, accounts] = await Promise.all([
     listCatalogResources(db, ctx, { organizationId: orgId ?? undefined, type: type as never, status, query: q, limit: 500 }),
     listProducts(db, ctx, orgId ?? undefined),
@@ -64,6 +70,7 @@ export async function ResourcesScreen({ raw, view: viewParam }: { raw: RawSearch
 
   return (
     <>
+      <OrgScope orgId={orgId} />
       <TopBar>
         <Crumbs items={[org ? { label: org.name, href: `/o/${org.id}` } : { label: "All organizations" }, view ? { label: "Resources", href: href({ ...current, view: undefined }) } : { label: "Resources" }, ...(viewLabel ? [{ label: viewLabel }] : [])]} />
       </TopBar>
