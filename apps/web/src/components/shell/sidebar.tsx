@@ -1,7 +1,7 @@
 "use client";
 /**
  * The primary sidebar from the design: outlined nav tiles grouped into
- * General / Organize / Admin (the organization is chosen in the top bar), ⌘K search, the
+ * General / Resources / Organize / Admin (the organization is chosen in the top bar), ⌘K search, the
  * pending-proposal card and the "resources organized" gauge. It collapses to
  * an icon rail (cookie), and becomes a drawer on phones.
  */
@@ -9,16 +9,19 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  AppWindowIcon,
   BotIcon,
   CalendarDaysIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   FunnelIcon,
+  GlobeIcon,
   HouseIcon,
   InboxIcon,
   MenuIcon,
   PlugIcon,
   SearchIcon,
+  ServerIcon,
   SlidersHorizontalIcon,
   SquareCheckIcon,
   XIcon,
@@ -58,6 +61,14 @@ function useNav(props: SidebarProps, orgId: string | null) {
         { href: home, label: "Home", icon: HouseIcon, match: (p) => p === "/" || /^\/(o|p|r)\//.test(p) },
         ...(props.calendar ? [{ href: "/calendar", label: "Calendar", icon: CalendarDaysIcon, match: (p: string) => p.startsWith("/calendar") }] : []),
         { href: "/ai", label: "AI", icon: BotIcon, match: (p) => p === "/ai" || p.startsWith("/ai/") },
+      ],
+    },
+    {
+      label: "Resources",
+      items: [
+        { href: "/resources/domains", label: "Domains", icon: GlobeIcon, match: (p) => p === "/resources/domains" },
+        { href: "/resources/hosting", label: "Hosting & cloud", icon: ServerIcon, match: (p) => p === "/resources/hosting" },
+        { href: "/resources/apps", label: "Apps & services", icon: AppWindowIcon, match: (p) => p === "/resources/apps" },
       ],
     },
     {

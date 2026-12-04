@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import type { MoveTargets } from "@command/core";
 import { createProductAction, createResourceAction, updateProductAction } from "@/app/actions";
 import { moveResourceAction } from "@/app/(app)/resources/actions";
-import { ResourceFields, readResourceForm } from "@/components/catalog/resource-form";
+import { ResourceFields, readResourceForm, type AccountChoice } from "@/components/catalog/resource-form";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -283,7 +283,7 @@ export function EditProductButton({ product }: { product: { id: string; name: st
 
 /* ---- Add resource (by hand, into a product) -------------------------------- */
 
-export function AddResourceButton({ organizationId, productId, productName }: { organizationId: string; productId: string; productName: string }) {
+export function AddResourceButton({ organizationId, productId, productName, accounts }: { organizationId: string; productId: string; productName: string; accounts?: AccountChoice[] }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -311,7 +311,7 @@ export function AddResourceButton({ organizationId, productId, productName }: { 
       <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-5 sm:max-w-xl" style={DIALOG_STYLE}>
         <DialogHead title={`Add to ${productName}`} description="Register a server, app, link or anything else by hand. Connectors add the rest on every sync." />
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <ResourceFields namePlaceholder={`e.g. ${productName} Console`} />
+          <ResourceFields namePlaceholder={`e.g. ${productName} Console`} accounts={accounts} />
           <Actions onCancel={() => setOpen(false)} pending={pending} label="Add resource" pendingLabel="Adding…" />
         </form>
       </DialogContent>

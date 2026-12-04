@@ -4,6 +4,8 @@
  */
 import {
   AppWindowIcon,
+  BotIcon,
+  KeyRoundIcon,
   BoxIcon,
   ContainerIcon,
   GitBranchIcon,
@@ -27,6 +29,8 @@ export const TYPE_ICON: Record<string, LucideIcon> = {
   url: LinkIcon,
   service: BoxIcon,
   custom: PuzzleIcon,
+  agent: BotIcon,
+  account: KeyRoundIcon,
 };
 
 export const TYPE_LABEL: Record<string, string> = {
@@ -40,6 +44,8 @@ export const TYPE_LABEL: Record<string, string> = {
   url: "Link",
   service: "Service",
   custom: "Other",
+  agent: "Agent",
+  account: "Cloud account",
 };
 
 export function typePlural(type: string, n: number) {

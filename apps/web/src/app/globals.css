@@ -293,6 +293,7 @@
   /* Section title: outlined pill with an orange count */
   .shead { display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line2); font-family: var(--font-display); font-size: 19px; font-weight: 500; margin: 0; }
   .shead b { color: var(--orange); font-weight: 500; }
+  .shead.sm { min-height: 36px; padding: 0 14px; font-size: 15px; }
 
   /* Chips */
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--card2); color: var(--muted); white-space: nowrap; }

@@ -21,10 +21,12 @@ export const TYPE_PLURAL: Record<string, string> = {
   url: "Links",
   service: "Services",
   custom: "Other",
+  agent: "Agents",
+  account: "Cloud accounts",
 };
 
 /** The order types are listed in: what people open first, infrastructure after. */
-export const TYPE_ORDER = ["application", "website", "url", "service", "domain", "container", "server", "repository", "monitor", "custom"];
+export const TYPE_ORDER = ["application", "website", "url", "service", "agent", "domain", "account", "container", "server", "repository", "monitor", "custom"];
 
 type FactSource = { type: string; url?: string | null; metadata?: Record<string, unknown> | null; status?: string; hostingProvider?: string | null; hostingRegion?: string | null };
 
