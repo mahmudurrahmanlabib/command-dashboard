@@ -13,6 +13,7 @@ import { recordAudit } from "./audit";
 import { CommandError, notFound } from "./errors";
 import { layoutReferences, parseStoredLayout } from "./layout";
 import { MEDIA_PATH_PREFIX } from "./media-path";
+import { assertAccountRefs } from "./accounts";
 import { cleanDetails, readResourceDetails, resourceDetailsSchema, withDetails } from "./resource-details";
 import { RESOURCE_TYPES } from "./widgets";
 
@@ -77,6 +78,7 @@ export async function updateResource(db: Database, ctx: AuthContext, id: string,
   const details = cleanDetails(data.details);
   return db.transaction(async (tx) => {
     const current = await lockResource(tx, ctx, id);
+    await assertAccountRefs(tx, ctx, details, id);
     const synced = current.source === "connector";
     const metadata = withDetails(current.metadata, details);
     const patch = synced

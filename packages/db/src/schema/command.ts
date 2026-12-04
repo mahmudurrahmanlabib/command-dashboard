@@ -32,6 +32,8 @@ export const resourceType = pgEnum("resource_type", [
   "custom",
   /** An AI agent instance (a Hermes agent, for example), discovered by an AI connector. */
   "agent",
+  /** A login at a registrar, DNS, hosting or cloud provider ("Cloudflare · personal"). Domains and servers point at it. */
+  "account",
 ]);
 
 /** Where a resource's facts came from. Shown in the UI on every resource. */

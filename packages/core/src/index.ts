@@ -8,6 +8,7 @@ export * from "./audit";
 export * from "./orgs";
 export * from "./resource-details";
 export * from "./catalog";
+export * from "./accounts";
 export * from "./resource-admin";
 export * from "./dashboards";
 export * from "./dashboard-shares";
