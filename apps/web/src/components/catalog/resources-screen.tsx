@@ -4,7 +4,7 @@ import Link from "next/link";
 import { SearchIcon, SearchXIcon } from "lucide-react";
 import { accountHoldings, listAccountOptions, listCatalogResources, listProducts } from "@command/core";
 import { Crumbs, PageBody, PageHeader, PageTitle, Stat } from "@/components/cmd/primitives";
-import { CATEGORIES, CATEGORY_KEYS, ResourceViews, categoryOf, type CategoryKey } from "@/components/catalog/resource-table";
+import { CATEGORIES, CATEGORY_KEYS, ResourceViews, categoryOf, parseSort, type CategoryKey } from "@/components/catalog/resource-table";
 import { TYPE_ORDER, TYPE_PLURAL } from "@/components/catalog/resource-facts";
 import { OrgScope } from "@/components/shell/org-scope";
 import { TopBar } from "@/components/shell/top-bar";
@@ -151,7 +151,7 @@ export async function ResourcesScreen({ raw, view: viewParam }: { raw: RawSearch
 
         {shown.length ? (
           <>
-            <ResourceViews resources={shown} view={view} label={org ? org.name : undefined} accounts={accounts} holdings={holdings} where={where} />
+            <ResourceViews resources={shown} view={view} sort={parseSort(raw)} label={org ? org.name : undefined} accounts={accounts} holdings={holdings} where={where} />
             {data.total > data.items.length && (
               <p className="m-0" style={{ color: "var(--muted)", fontSize: 13 }}>
                 Showing {data.items.length} of {data.total}. Search or filter to narrow it down.

@@ -4,7 +4,7 @@ import { GlobeIcon, SettingsIcon } from "lucide-react";
 import { CommandError, accountHoldings, ensureOverviewDashboard, getBusinessProfile, listAccountOptions, listCatalogResources, listManualMetrics, listProductCards } from "@command/core";
 import { EnterMetricButton, ManualValues } from "@/components/business/business-forms";
 import { ProductsSection } from "@/components/catalog/products-section";
-import { ResourceViews } from "@/components/catalog/resource-table";
+import { ResourceViews, parseSort } from "@/components/catalog/resource-table";
 import { Chip, SectionHead, Stat } from "@/components/cmd/primitives";
 import { DashboardScreen } from "@/components/dashboard/dashboard-screen";
 import { AddResourceButton, CreateProductButton } from "@/components/forms/org-forms";
@@ -21,8 +21,8 @@ export const metadata = { title: "Home" };
  * product each belongs to. A product opens its own page with all of its
  * resources. The organization is chosen in the top bar.
  */
-export default async function OrganizationHome({ params, searchParams }: { params: Promise<{ orgId: string }>; searchParams: Promise<{ range?: string; product?: string }> }) {
-  const [{ orgId }, { range, product }] = await Promise.all([params, searchParams]);
+export default async function OrganizationHome({ params, searchParams }: { params: Promise<{ orgId: string }>; searchParams: Promise<{ range?: string; product?: string; sort?: string; dir?: string }> }) {
+  const [{ orgId }, { range, product, sort, dir }] = await Promise.all([params, searchParams]);
   // Old links to a product's overview on the organization page.
   if (product) redirect(`/p/${encodeURIComponent(product)}`);
   const { ctx, db, orgs, features: { features } } = await getShellData();
@@ -90,6 +90,7 @@ export default async function OrganizationHome({ params, searchParams }: { param
             holdings={holdings}
             where={{ orgs: {}, products: Object.fromEntries(products.map((p) => [p.id, p.name])) }}
             whereMode="product"
+            sort={parseSort({ sort, dir })}
           />
         ) : (
           <p className="m-0 p-6 text-center" style={{ borderRadius: 22, border: "1.5px dashed var(--line2)", color: "var(--muted)" }}>

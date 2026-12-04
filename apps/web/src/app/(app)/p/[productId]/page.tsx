@@ -4,7 +4,7 @@ import { EnterMetricButton, ManualValues } from "@/components/business/business-
 import { AddResourceButton, EditProductButton } from "@/components/catalog/catalog-dialogs";
 import { ProductAppLink } from "@/components/catalog/product-card";
 import { money } from "@/components/catalog/resource-facts";
-import { ResourceViews } from "@/components/catalog/resource-table";
+import { ResourceViews, parseSort } from "@/components/catalog/resource-table";
 import { Crumbs, SectionHead, Stat } from "@/components/cmd/primitives";
 import { DashboardScreen } from "@/components/dashboard/dashboard-screen";
 import { metricChoices } from "@/lib/metric-choices";
@@ -25,8 +25,8 @@ export async function generateMetadata({ params }: { params: Promise<{ productId
  * A product's page: every resource in the product first, then its dashboard
  * (scoped to the product, shaped like any dashboard).
  */
-export default async function ProductPage({ params, searchParams }: { params: Promise<{ productId: string }>; searchParams: Promise<{ range?: string }> }) {
-  const [{ productId }, { range }] = await Promise.all([params, searchParams]);
+export default async function ProductPage({ params, searchParams }: { params: Promise<{ productId: string }>; searchParams: Promise<{ range?: string; sort?: string; dir?: string }> }) {
+  const [{ productId }, { range, sort, dir }] = await Promise.all([params, searchParams]);
   const { ctx, db, orgs } = await getShellData();
   const found = await getProduct(db, ctx, productId).catch((e) => {
     if (e instanceof CommandError && e.code === "not_found") notFound();
@@ -92,7 +92,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               {canOrganize && <span className="ml-auto"><AddResourceButton organizationId={org.id} productId={product.id} productName={product.name} accounts={accounts} /></span>}
             </div>
             {catalog.items.length ? (
-              <ResourceViews resources={catalog.items} label={product.name} headingLevel="h3" accounts={accounts} holdings={holdings} />
+              <ResourceViews resources={catalog.items} label={product.name} headingLevel="h3" accounts={accounts} holdings={holdings} sort={parseSort({ sort, dir })} />
             ) : (
               <p className="m-0 p-6 text-center" style={{ borderRadius: 22, border: "1.5px dashed var(--line2)", color: "var(--muted)" }}>
                 Nothing in {product.name} yet. Add a resource, or move one here from {org.personal ? "your resources" : "the organization's home"} or Unassigned.

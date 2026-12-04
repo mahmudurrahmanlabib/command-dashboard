@@ -14,6 +14,7 @@ import { SectionHead } from "@/components/cmd/primitives";
 import { ResourceLogo } from "@/components/catalog/resource-logo";
 import { Breakable, StatusText, TYPE_ORDER, TYPE_PLURAL, detailsOf, money, resourceSubline } from "@/components/catalog/resource-facts";
 import { TYPE_LABEL, hostOf, safeHref } from "@/components/resource-bits";
+import { SortHeader, type SortDir } from "@/components/catalog/sort-header";
 import { cn } from "@/lib/utils";
 
 /* ---- Categories ---------------------------------------------------------- */
@@ -48,6 +49,33 @@ export function groupByType<T extends { type: string }>(items: T[]): [string, T[
 
 /* ---- Shared context ------------------------------------------------------ */
 
+/** How a table is sorted, from ?sort=<key>&dir=<asc|desc>. Keys a table doesn't know fall back to its default. */
+export type TableSort = { key?: string; dir: SortDir };
+
+export function parseSort(raw: Record<string, string | string[] | undefined>): TableSort {
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim();
+  const key = one(raw.sort);
+  return { key: key && /^[a-z]{1,20}$/.test(key) ? key : undefined, dir: one(raw.dir) === "desc" ? "desc" : "asc" };
+}
+
+type Cmp<T> = (a: T, b: T) => number;
+const text = (v: string | null | undefined) => (v ?? "").toLocaleLowerCase();
+/** Sort by the chosen key (or the table's default), name as the tie-breaker; empty values last either way. */
+function sortRows<T extends { displayName: string }>(rows: T[], sort: TableSort | undefined, keys: Record<string, (r: T) => string | number | null | undefined>, fallback: string): { rows: T[]; key: string; dir: SortDir } {
+  const key = sort?.key && keys[sort.key] ? sort.key : fallback;
+  const dir = sort?.key && keys[sort.key] ? sort.dir : "asc";
+  const get = keys[key]!;
+  const byName: Cmp<T> = (a, b) => a.displayName.localeCompare(b.displayName, undefined, { numeric: true });
+  const cmp: Cmp<T> = (a, b) => {
+    const x = get(a), y = get(b);
+    const ex = x === null || x === undefined || x === "", ey = y === null || y === undefined || y === "";
+    if (ex || ey) return ex === ey ? byName(a, b) : ex ? 1 : -1;
+    const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
+    return (dir === "desc" ? -c : c) || byName(a, b);
+  };
+  return { rows: [...rows].sort(cmp), key, dir };
+}
+
 export type Where = { orgs: Record<string, string>; products: Record<string, string> };
 
 export type TableContext = {
@@ -59,6 +87,8 @@ export type TableContext = {
   holdings?: Record<string, AccountHoldings>;
   /** "product": inside one organization, the Where column names only the product. */
   whereMode?: "org" | "product";
+  /** Column sort from the page's URL. */
+  sort?: TableSort;
 };
 
 const td = { padding: "13px 18px" } as const;
@@ -188,18 +218,25 @@ function ExpiryCell({ date }: { date: Date | null }) {
 
 /* ---- Domains ------------------------------------------------------------- */
 
-export function DomainsTable({ resources, caption, where, accounts, whereMode }: { resources: CatalogResource[]; caption?: string } & TableContext) {
-  const rows = [...resources].sort((a, b) => (a.expiresAt?.getTime() ?? Infinity) - (b.expiresAt?.getTime() ?? Infinity) || a.displayName.localeCompare(b.displayName));
+export function DomainsTable({ resources, caption, where, accounts, whereMode, sort }: { resources: CatalogResource[]; caption?: string } & TableContext) {
+  const accountName = (id: string | undefined) => (id ? accounts?.find((a) => a.id === id)?.displayName : undefined);
+  const { rows, key, dir } = sortRows(resources, sort, {
+    name: (r) => text(r.displayName),
+    expiry: (r) => r.expiresAt?.getTime(),
+    registrar: (r) => text([r.hostingProvider, accountName(detailsOf(r.metadata).registrarAccountId)].filter(Boolean).join(" ")),
+    dns: (r) => text(accountName(detailsOf(r.metadata).dnsAccountId) ?? r.hostingRegion),
+  }, "expiry");
+  const H = (label: string, k: string) => <SortHeader label={label} sortKey={k} active={key === k} dir={dir} />;
   return (
     <Table
       minWidth={where ? 1080 : 940}
       caption={caption}
       head={
         <>
-          <th scope="col">Domain</th>
-          <th scope="col">Expires</th>
-          <th scope="col">Registrar</th>
-          <th scope="col">DNS</th>
+          {H("Domain", "name")}
+          {H("Expires", "expiry")}
+          {H("Registrar", "registrar")}
+          {H("DNS", "dns")}
           <th scope="col">Name servers</th>
           {where && <WhereHead mode={whereMode} />}
           <th scope="col">Status</th>
@@ -263,19 +300,20 @@ function holdsText(h: AccountHoldings | undefined) {
   return parts.join(" · ");
 }
 
-export function AccountsTable({ resources, caption, where, holdings, whereMode }: { resources: CatalogResource[]; caption?: string } & TableContext) {
-  const rows = [...resources].sort((a, b) => (a.hostingProvider ?? "").localeCompare(b.hostingProvider ?? "") || a.displayName.localeCompare(b.displayName));
+export function AccountsTable({ resources, caption, where, holdings, whereMode, sort }: { resources: CatalogResource[]; caption?: string } & TableContext) {
+  const { rows, key, dir } = sortRows(resources, sort, { name: (r) => text(r.displayName), provider: (r) => text(r.hostingProvider), holds: (r) => holdings?.[r.id]?.total ?? 0 }, "provider");
+  const H = (label: string, k: string) => <SortHeader label={label} sortKey={k} active={key === k} dir={dir} />;
   return (
     <Table
       minWidth={where ? 980 : 840}
       caption={caption}
       head={
         <>
-          <th scope="col">Account</th>
-          <th scope="col">Provider</th>
+          {H("Account", "name")}
+          {H("Provider", "provider")}
           <th scope="col">Sign-in</th>
           <th scope="col">Plan</th>
-          <th scope="col">Holds</th>
+          {H("Holds", "holds")}
           {where && <WhereHead mode={whereMode} />}
         </>
       }
@@ -309,17 +347,20 @@ export function AccountsTable({ resources, caption, where, holdings, whereMode }
   );
 }
 
-export function ServersTable({ resources, caption, where, accounts, whereMode }: { resources: CatalogResource[]; caption?: string } & TableContext) {
+export function ServersTable({ resources, caption, where, accounts, whereMode, sort }: { resources: CatalogResource[]; caption?: string } & TableContext) {
+  const accountName = (id: string | undefined) => (id ? accounts?.find((a) => a.id === id)?.displayName : undefined);
+  const { rows, key, dir } = sortRows(resources, sort, { name: (r) => text(r.displayName), provider: (r) => text([r.hostingProvider, r.hostingRegion].filter(Boolean).join(" ")), account: (r) => text(accountName(detailsOf(r.metadata).hostingAccountId)) }, "name");
+  const H = (label: string, k: string) => <SortHeader label={label} sortKey={k} active={key === k} dir={dir} />;
   return (
     <Table
       minWidth={where ? 1100 : 960}
       caption={caption}
       head={
         <>
-          <th scope="col">Server</th>
-          <th scope="col">Provider</th>
+          {H("Server", "name")}
+          {H("Provider", "provider")}
           <th scope="col">Address</th>
-          <th scope="col">Account</th>
+          {H("Account", "account")}
           <th scope="col">OS</th>
           <th scope="col">Cost a month</th>
           {where && <WhereHead mode={whereMode} />}
@@ -327,7 +368,7 @@ export function ServersTable({ resources, caption, where, accounts, whereMode }:
         </>
       }
     >
-      {resources.map((r) => {
+      {rows.map((r) => {
         const d = detailsOf(r.metadata);
         const monthly = d.cost === undefined ? undefined : d.billingPeriod === "yearly" ? d.cost / 12 : d.cost;
         return (
@@ -384,24 +425,26 @@ function runsOn(r: CatalogResource): string | null {
   return [r.hostingProvider, r.hostingRegion].filter(Boolean).join(" · ") || null;
 }
 
-export function AppsTable({ resources, caption, where, whereMode }: { resources: CatalogResource[]; caption?: string } & TableContext) {
+export function AppsTable({ resources, caption, where, whereMode, sort }: { resources: CatalogResource[]; caption?: string } & TableContext) {
   const cols = where ? 6 : 5;
+  const { rows, key, dir } = sortRows(resources, sort, { name: (r) => text(r.displayName), address: (r) => text(hostOf(r.url)), runs: (r) => text(runsOn(r)) }, "name");
+  const H = (label: string, k: string) => <SortHeader label={label} sortKey={k} active={key === k} dir={dir} />;
   return (
     <Table
       minWidth={where ? 1000 : 860}
       caption={caption}
       head={
         <>
-          <th scope="col">Name</th>
-          <th scope="col">Address</th>
+          {H("Name", "name")}
+          {H("Address", "address")}
           <th scope="col">Kind</th>
-          <th scope="col">Runs on</th>
+          {H("Runs on", "runs")}
           {where && <WhereHead mode={whereMode} />}
           <th scope="col">Status</th>
         </>
       }
     >
-      {groupByType(resources).map(([type, items]) => [
+      {groupByType(rows).map(([type, items]) => [
         <tr key={`g-${type}`} className="grp">
           <th scope="colgroup" colSpan={cols} style={{ padding: "14px 18px 8px", fontSize: 12, fontWeight: 500, color: "var(--faint)", textAlign: "left", border: 0 }}>
             {TYPE_PLURAL[type] ?? type}
@@ -433,21 +476,22 @@ export function AppsTable({ resources, caption, where, whereMode }: { resources:
 
 /* ---- Code and other ------------------------------------------------------ */
 
-export function CodeTable({ resources, caption, where, whereMode }: { resources: CatalogResource[]; caption?: string } & TableContext) {
+export function CodeTable({ resources, caption, where, whereMode, sort }: { resources: CatalogResource[]; caption?: string } & TableContext) {
+  const { rows, key, dir } = sortRows(resources, sort, { name: (r) => text(r.displayName) }, "name");
   return (
     <Table
       minWidth={where ? 820 : 680}
       caption={caption}
       head={
         <>
-          <th scope="col">Repository</th>
+          <SortHeader label="Repository" sortKey="name" active={key === "name"} dir={dir} />
           <th scope="col">Link</th>
           {where && <WhereHead mode={whereMode} />}
           <th scope="col">Status</th>
         </>
       }
     >
-      {resources.map((r) => (
+      {rows.map((r) => (
         <tr key={r.id}>
           <NameCell r={r} sub={r.description?.slice(0, 90) || null} />
           <td style={td}>
