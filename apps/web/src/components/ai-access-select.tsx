@@ -30,7 +30,7 @@ export function AiAccessSelect({ organizationId, organizationName, value, disabl
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="read_write">Read and propose</SelectItem>
+        <SelectItem value="read_write">Read and write</SelectItem>
         <SelectItem value="read">Read only</SelectItem>
         <SelectItem value="off">Off</SelectItem>
       </SelectContent>

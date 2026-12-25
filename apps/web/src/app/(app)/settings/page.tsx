@@ -115,7 +115,7 @@ export default async function SettingsPage() {
         <section aria-labelledby="ai-h" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <SectionHead id="ai-h" count={clients.length || undefined}>Connect your AI</SectionHead>
-            <span style={{ color: "var(--muted)", fontSize: 13 }}>It proposes, you approve in Review</span>
+            <span style={{ color: "var(--muted)", fontSize: 13 }}>It proposes, you approve in Review. The content calendar it can change directly</span>
           </div>
           <div className="g12">
             <article className="nc flex flex-col gap-3.5 p-5 pr-[84px] max-md:pr-5" style={{ gridColumn: "span 7" }} aria-labelledby="ai-card-h">

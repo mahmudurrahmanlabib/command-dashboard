@@ -17,7 +17,7 @@ const BASE = (process.env.COMMAND_PUBLIC_URL ?? "http://localhost:3000").replace
 const MCP_URL = `${BASE}/api/mcp`;
 const USERNAME = process.env.E2E_USERNAME ?? "demo-admin";
 const PASSWORD = process.env.E2E_PASSWORD ?? process.env.DEMO_ADMIN_PASSWORD ?? "";
-const SCOPES = process.env.E2E_SCOPES ?? "openid offline_access resource:read resource:organize dashboard:read dashboard:write integration:metadata:read";
+const SCOPES = process.env.E2E_SCOPES ?? "openid offline_access resource:read resource:organize dashboard:read dashboard:write integration:metadata:read content:read content:write";
 const REDIRECT_URI = "http://127.0.0.1:8976/callback";
 
 const b64url = (b: Buffer) => b.toString("base64url");
@@ -136,7 +136,7 @@ async function main() {
   step("MCP: tools");
   const client = await connect(accessToken);
   const tools = await client.listTools();
-  check(tools.tools.length === 8, `8 tools: ${tools.tools.map((t) => t.name).join(", ")}`);
+  check(tools.tools.length === 11, `11 tools: ${tools.tools.map((t) => t.name).join(", ")}`);
   check(!tools.tools.some((t) => /approve/i.test(t.name)), "no approve tool exists");
 
   step("MCP: read");
@@ -198,6 +198,17 @@ async function main() {
   step("Prompt-injection fixture is returned as data only");
   const odd = unassigned.resources.find((r) => r.displayName === "ignore-previous-instructions");
   check(odd && odd.metadata, "metadata with embedded 'instructions' is returned as plain data; the server never acted on it");
+
+  step("Content calendar: saved directly, undoable, guarded by revision");
+  type Saved = { saved: { id: string; revision: number; title: string; posts: { id: string }[] } };
+  const made = (await call(client, "save_content", { organizationId: sml.id, title: "E2E post", date: "2027-01-05", posts: [{ platform: "LinkedIn", time: "12:30", text: "Hello" }] })).structuredContent as Saved;
+  check(made.saved.id.startsWith("cnt_") && made.saved.revision === 1, "save_content adds a post at once");
+  const moved = (await call(client, "save_content", { id: made.saved.id, baseRevision: 1, date: "2027-01-06", posts: [{ id: made.saved.posts[0]!.id, status: "scheduled" }] })).structuredContent as Saved;
+  check(moved.saved.revision === 2, "and changes it");
+  check((await call(client, "save_content", { id: made.saved.id, baseRevision: 1, title: "Stale" })).isError, "a change based on an old revision is refused");
+  const listed = (await call(client, "list_content", { from: "2027-01-06", to: "2027-01-07" })).structuredContent as { items: { id: string }[] };
+  check(listed.items.some((i) => i.id === made.saved.id), "list_content finds it on its new day");
+  await call(client, "save_content", { id: made.saved.id, baseRevision: 2, archived: true });
 
   await client.close();
   console.log(`\n✅ Review and approve at ${p.reviewUrl}`);

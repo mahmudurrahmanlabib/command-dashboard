@@ -8,6 +8,8 @@ import { getDomainExpiry, getHosting, getIssues, getUptime, type DomainExpiry, t
 import { getActivityFeed } from "./activity";
 import { getAiOverview, type AiOverview } from "./ai";
 import { deriveKpis, FINANCIAL_KEYS, getBusinessProfile, GROWTH_KEYS, OPERATIONAL_KEYS } from "./business";
+import { getContentSchedule, redactContentForShare, type ContentScheduleData } from "./content";
+import { zonedDay } from "./tz";
 import { getMeetingAnalytics, getUnifiedEvents, type MeetingAnalytics, type UnifiedEvent } from "./calendar";
 import { listIntegrations, type IntegrationView } from "./integrations";
 import { getMetricKpis, metricDefinition } from "./metrics";
@@ -91,6 +93,9 @@ function redactForShare(layout: Layout, data: WidgetData) {
         a.conflicts = a.conflicts.map((c) => ({ a: redactEventForShare(c.a), b: redactEventForShare(c.b) }));
         break;
       }
+      case "content-schedule":
+        data.extra[w.id] = redactContentForShare(x as ContentScheduleData);
+        break;
       case "integration-health":
         data.extra[w.id] = (x as IntegrationView[]).map((i) => ({ ...i, lastError: i.lastError ? "Sync is failing" : null, manageable: false }));
         break;
@@ -211,6 +216,9 @@ export async function getDashboard(db: Tx, ctx: AuthContext, id: string, opts: {
           data.extra[w.id] = { events: events.filter((e) => e.endsAt > now.toISOString()).slice(0, 40), days: cfg.days ?? 7, timeZone };
           break;
         }
+        case "content-schedule":
+          data.extra[w.id] = await getContentSchedule(db, ctx, { organizationId: personal ? undefined : row.organizationId, today: zonedDay(new Date(), timeZone), days: cfg.days ?? 7 });
+          break;
         case "meeting-stats":
           data.extra[w.id] = await getMeetingAnalytics(db, ctx, { timeZone, organizationId: personal ? undefined : row.organizationId, productId: cfg.productId });
           break;

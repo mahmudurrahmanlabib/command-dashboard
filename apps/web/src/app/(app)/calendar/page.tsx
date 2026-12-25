@@ -1,4 +1,4 @@
-import { getUnifiedEvents, listOrganizations, listProducts } from "@command/core";
+import { getContentEvents, getUnifiedEvents, listOrganizations, listProducts } from "@command/core";
 import { addDays, isValidTimeZone, startOfMonth, startOfWeek, startOfZonedDay, zonedDay } from "@command/core/tz";
 import { CalendarView, type CalendarViewKind } from "@/components/calendar/calendar-view";
 import { Chip, PageBody, PageHeader, PageTitle, Stat } from "@/components/cmd/primitives";
@@ -25,17 +25,18 @@ function rangeOf(view: CalendarViewKind, date: string): [string, string] {
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ view?: string; date?: string; event?: string }> }) {
   const params = await searchParams;
-  const { ctx, db } = await getShellData();
+  const { ctx, db, features } = await getShellData();
   const timeZone = await getViewerTimeZone();
   const tz = isValidTimeZone(timeZone) ? timeZone : "UTC";
   const view = VIEWS.includes(params.view as CalendarViewKind) ? (params.view as CalendarViewKind) : "week";
   const today = zonedDay(new Date(), tz);
   const date = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : today;
   const [fromDay, toDay] = rangeOf(view, date);
-  const [{ events, calendars, truncated }, orgs, products] = await Promise.all([
+  const [{ events, calendars, truncated }, orgs, products, content] = await Promise.all([
     getUnifiedEvents(db, ctx, { from: startOfZonedDay(fromDay, tz), to: startOfZonedDay(toDay, tz), includeHidden: true }),
     listOrganizations(db, ctx),
     listProducts(db, ctx),
+    features.features.content ? getContentEvents(db, ctx, { fromDay, toDay, timeZone: tz }) : { events: [], calendars: [] },
   ]);
   const meetings = events.filter((e) => e.isMeeting && e.calendarId && calendars.find((c) => c.id === e.calendarId)?.included);
   const hours = Math.round(meetings.reduce((n, e) => n + (Date.parse(e.endsAt) - Date.parse(e.startsAt)) / 3_600_000, 0) * 10) / 10;
@@ -62,8 +63,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           view={view}
           date={date}
           timeZone={tz}
-          events={events}
-          calendars={calendars}
+          events={[...events, ...content.events]}
+          calendars={[...calendars, ...content.calendars]}
           orgs={orgs.map((o) => ({ id: o.id, name: o.personal ? "Personal" : o.name }))}
           products={products.map((p) => ({ id: p.id, name: p.name, organizationId: p.organizationId }))}
           openEventId={params.event}

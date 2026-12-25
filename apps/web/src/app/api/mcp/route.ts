@@ -45,7 +45,7 @@ const protectedHandler = requireMcpAuth(
       authInfo: { token: "", clientId, scopes, expiresAt: claims.exp, extra: { userId: claims.sub } },
     });
   },
-  { resource: env.mcpResource, challengeScopes: ["resource:read", "dashboard:read", "resource:organize", "dashboard:write"] },
+  { resource: env.mcpResource, challengeScopes: ["resource:read", "dashboard:read", "resource:organize", "dashboard:write", "content:read", "content:write"] },
 );
 
 async function handle(request: Request) {

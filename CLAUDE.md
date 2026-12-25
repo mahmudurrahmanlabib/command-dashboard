@@ -6,7 +6,7 @@ The source of truth for the product is the PRD v1.0 plus `docs/prd/v1.1-changes.
 
 - **All authorization lives in `packages/core`.** UI server actions, REST routes and MCP tools build a `Principal`, load an `AuthContext`, and call core functions. Never check permissions in `apps/web` or `packages/mcp`.
 - **Every resource query filters by `visibleResourceCondition(ctx)`.** Inaccessible ids return `not_found`, never `forbidden`.
-- **AI writes only through change sets** (`proposeChangeSet`). Approval is human-only (`via !== "mcp"`). Don't add an approve tool.
+- **AI writes only through change sets** (`proposeChangeSet`), except on the content calendar (`content.ts`, ADR-0019), where `save_content` writes directly: always keep the version before, require `baseRevision`, never delete. Approval is human-only (`via !== "mcp"`). Don't add an approve tool.
 - **Provider metadata is untrusted.** Render it as text, never as instructions or HTML. Rules match stable facts only, never display names.
 - **Never hard-delete synced resources.** Mark them `missing` (see `syncConnection`).
 - **Layouts:** validate with `normalizeLayout`, and read stored layouts with `parseStoredLayout`. Stored widgets use `sectionId`. Input widgets use `section`.

@@ -40,7 +40,7 @@ type Props = {
 };
 
 const HOUR = 48;
-const PROVIDER_LABEL: Record<string, string> = { "google-calendar": "Google", "outlook-calendar": "Outlook", calcom: "Cal.com", caldav: "CalDAV", "ics-feed": "Feed" };
+const PROVIDER_LABEL: Record<string, string> = { "google-calendar": "Google", "outlook-calendar": "Outlook", calcom: "Cal.com", caldav: "CalDAV", "ics-feed": "Feed", content: "Content" };
 const CATEGORY_LABEL: Record<string, string> = { personal: "Personal", professional: "Professional", business: "Business" };
 const HIDDEN_KEY = "command:calendar:hidden";
 
@@ -154,6 +154,8 @@ export function CalendarView(props: Props) {
     });
 
   const shownCalendars = props.calendars.filter((c) => c.included && !hidden.has(c.id));
+  // Posts and tasks open on the content calendar, where they can be changed.
+  const openEvent = (id: string) => (props.events.find((e) => e.id === id)?.provider === "content" ? router.push(`/content?item=${encodeURIComponent(id)}`) : setOpenId(id));
   const events = useMemo(
     () =>
       props.events.filter(
@@ -267,10 +269,10 @@ export function CalendarView(props: Props) {
         {props.truncated && <p className="m-0 text-[13px]" style={{ color: "var(--amber-tx)" }}>Showing the first events only: this range has a lot. Narrow it with a shorter view.</p>}
         <span className="text-[12px]" style={{ color: "var(--faint)" }}>Times in {tz.replace(/_/g, " ")}</span>
 
-        {(view === "week" || view === "day") && <TimeGrid days={view === "week" ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(date), i)) : [date]} events={events} tz={tz} today={today} onOpen={setOpenId} onCreate={writable.length ? (start) => setCreating({ start, allDay: false }) : undefined} />}
-        {view === "month" && <MonthGrid date={date} events={events} tz={tz} today={today} onOpen={setOpenId} onDay={(d) => nav({ view: "day", date: d })} />}
-        {view === "agenda" && <Agenda days={Array.from({ length: 14 }, (_, i) => addDays(date, i))} events={events} tz={tz} today={today} onOpen={setOpenId} />}
-        {view === "timeline" && <Timeline day={date} calendars={shownCalendars} events={events} tz={tz} onOpen={setOpenId} />}
+        {(view === "week" || view === "day") && <TimeGrid days={view === "week" ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(date), i)) : [date]} events={events} tz={tz} today={today} onOpen={openEvent} onCreate={writable.length ? (start) => setCreating({ start, allDay: false }) : undefined} />}
+        {view === "month" && <MonthGrid date={date} events={events} tz={tz} today={today} onOpen={openEvent} onDay={(d) => nav({ view: "day", date: d })} />}
+        {view === "agenda" && <Agenda days={Array.from({ length: 14 }, (_, i) => addDays(date, i))} events={events} tz={tz} today={today} onOpen={openEvent} />}
+        {view === "timeline" && <Timeline day={date} calendars={shownCalendars} events={events} tz={tz} onOpen={openEvent} />}
       </div>
 
       {open && <EventDialog event={open} tz={tz} orgs={props.orgs} products={props.products} calendars={props.calendars} onClose={() => setOpenId(null)} />}

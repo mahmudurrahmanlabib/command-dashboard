@@ -18,11 +18,12 @@ Command is an open-source, self-hosted command center for everything you run acr
 ```
 
 - **Multi-organization by design.** Every organization is a security boundary. One shared Cloudflare account can feed several organizations without anyone seeing what isn't theirs.
-- **AI-native, permission-first.** AI clients sign in with OAuth as you, can only *propose* changes, and never see credentials. You approve each change set in Command, and every action is audited.
+- **AI-native, permission-first.** AI clients sign in with OAuth as you, can only *propose* changes (the content calendar aside), and never see credentials. You approve each change set in Command, and every action is audited.
 - **Self-maintaining.** Classification rules match stable provider facts (account, host, labels), never names, and run on every sync.
 - **Health at a glance.** Days until each domain expires, uptime, how many issues are open at once, and where instances are hosted, per organization or product.
 - **Organizations.** Revenue, MRR, ARR, customers, churn, traffic and operational numbers per organization and product, from Stripe, Plausible, GitHub and manual values. Only what sources report: *Not connected* is never shown as zero.
 - **One calendar.** Google, Outlook, Cal.com, CalDAV and ICS feeds, several accounts each, merged and deduplicated, with meeting insights in your time zone and event actions where providers allow them.
+- **Content calendar.** Posts for every platform, tasks for each person and ideas, beside your meetings. Your AI saves to it directly, and every change can be undone ([ADR-0019](docs/adr/0019-content-calendar.md)).
 - **AI center.** Anthropic, OpenAI, OpenAI-compatible servers, Ollama and Hermes agents: health, models, and usage and cost only where providers expose them.
 - **Dashboards.** One engine for every view: drag and drop, 20 widget types, refresh intervals, full screen, read-only share links and embeds.
 - **Internal by design.** People, organizations, roles and provider accounts live in one `command.yaml`. No sign-up, no invitations. Username and password sign-in with optional or required two-factor (TOTP).
@@ -45,7 +46,7 @@ See [docs/deploy.md](docs/deploy.md) for integrations setup (Google and Microsof
 |---|---|
 | `apps/web` | Next.js 16 app: UI, Better Auth, `/api/mcp`, OAuth discovery |
 | `packages/core` | All domain logic and authorization, shared by the UI and MCP |
-| `packages/mcp` | MCP server (8 tools) and an end-to-end OAuth + MCP test client |
+| `packages/mcp` | MCP server (11 tools) and an end-to-end OAuth + MCP test client |
 | `packages/db` | Drizzle schema and migrations |
 | `docs/` | PRD changes [v1.1](docs/prd/v1.1-changes.md) and [v1.2](docs/prd/v1.2-changes.md), [ADRs](docs/adr), [integrations](docs/integrations.md), [threat model](docs/security/threat-model.md), [Homarr audit](docs/research/homarr-audit.md) |
 | `command.example.yaml` | Annotated configuration: users, organizations, connections |

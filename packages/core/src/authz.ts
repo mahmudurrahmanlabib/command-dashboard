@@ -31,6 +31,10 @@ export type Permission =
   | "calendar:read"
   /** Create, change and cancel events, and tag them with a business or product. */
   | "calendar:write"
+  /** See the organization's content calendar: posts, tasks and ideas. */
+  | "content:read"
+  /** Add and change what's on the content calendar. */
+  | "content:write"
   /** Create read-only share links and embeds for dashboards. */
   | "dashboard:share";
 
@@ -50,6 +54,8 @@ const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
     "metrics:write",
     "calendar:read",
     "calendar:write",
+    "content:read",
+    "content:write",
     "dashboard:share",
   ]),
   admin: new Set<Permission>([
@@ -67,6 +73,8 @@ const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
     "metrics:write",
     "calendar:read",
     "calendar:write",
+    "content:read",
+    "content:write",
     "dashboard:share",
   ]),
   editor: new Set<Permission>([
@@ -81,9 +89,11 @@ const ROLE_PERMISSIONS: Record<OrgRole, ReadonlySet<Permission>> = {
     "metrics:write",
     "calendar:read",
     "calendar:write",
+    "content:read",
+    "content:write",
   ]),
-  member: new Set<Permission>(["org:read", "dashboard:read", "resource:read", "calendar:read"]),
-  viewer: new Set<Permission>(["org:read", "dashboard:read", "resource:read", "calendar:read"]),
+  member: new Set<Permission>(["org:read", "dashboard:read", "resource:read", "calendar:read", "content:read"]),
+  viewer: new Set<Permission>(["org:read", "dashboard:read", "resource:read", "calendar:read", "content:read"]),
 };
 
 /** The scope an AI token needs for each permission. Permissions with no entry can't be used over MCP at all. */
@@ -94,12 +104,15 @@ const PERMISSION_SCOPE: Partial<Record<Permission, McpScope>> = {
   "resource:read": "resource:read",
   "resource:organize": "resource:organize",
   "connection:read": "integration:metadata:read",
+  "content:read": "content:read",
+  // The one permission AI clients write with directly, without a change set (ADR-0019).
+  "content:write": "content:write",
   // org:update, connection:manage, member:manage and changeset:review are never available
   // to AI clients. Approving a change set is human-only by design. Neither are financial
   // data, calendars or share links (finance:*, metrics:write, calendar:*, dashboard:share).
 };
 
-const WRITE_PERMISSIONS = new Set<Permission>(["dashboard:write", "resource:organize"]);
+const WRITE_PERMISSIONS = new Set<Permission>(["dashboard:write", "resource:organize", "content:write"]);
 
 export type Principal = {
   userId: string;
@@ -138,7 +151,7 @@ export class AuthContext {
    * link was created with it. Built by core only (see dashboard-shares.ts).
    */
   static forShare(share: { id: string; dashboardId: string; organizationId: string; includeFinancial: boolean }): AuthContext {
-    const allows = new Set<Permission>(["org:read", "dashboard:read", "resource:read", "connection:read", "calendar:read"]);
+    const allows = new Set<Permission>(["org:read", "dashboard:read", "resource:read", "connection:read", "calendar:read", "content:read"]);
     if (share.includeFinancial) allows.add("finance:read");
     return new AuthContext(
       { userId: `share:${share.id}`, via: "ui", isInstanceAdmin: false, share: { id: share.id, dashboardId: share.dashboardId } },

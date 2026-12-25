@@ -5,7 +5,7 @@
  */
 import Link from "next/link";
 import { BotIcon, CircleDollarSignIcon, GitMergeIcon, MessageSquareIcon, RocketIcon, TriangleAlertIcon, UsersIcon, VideoIcon } from "lucide-react";
-import type { ActivityView, UnifiedEvent } from "@command/core";
+import type { ActivityView, ContentScheduleData, UnifiedEvent } from "@command/core";
 import { Chip, ago } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { dayIn, formatMoney, isoDayIn, timeIn } from "@/lib/format";
@@ -120,5 +120,26 @@ export function AgendaList({ events, timeZone, empty = "No upcoming meetings.", 
         </div>
       ))}
     </div>
+  );
+}
+
+/** Upcoming posts from the content calendar, by day. */
+export function ContentScheduleList({ data }: { data: ContentScheduleData }) {
+  if (!data.items.length) return <p className="m-0 text-[13px]" style={{ color: "var(--muted)" }}>No posts planned.</p>;
+  return (
+    <ul className="m-0 flex list-none flex-col p-0">
+      {data.items.map((c, i) => {
+        const posts = c.posts.filter((p) => p.status !== "parked" && p.status !== "skipped");
+        return (
+          <li key={c.id} className="flex min-w-0 items-baseline gap-3 py-2" style={{ borderTop: i ? "1px solid var(--line)" : undefined }}>
+            <span className="w-[52px] shrink-0 text-[12px]" style={{ color: "var(--faint)" }}>{c.date === data.today ? "Today" : new Date(`${c.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate font-medium" title={c.title}>{c.title}</span>
+              <span className="truncate" style={{ color: "var(--faint)", fontSize: 12 }}>{[c.brand, [...new Set(posts.map((p) => p.platform))].join(", ")].filter(Boolean).join(" · ")}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

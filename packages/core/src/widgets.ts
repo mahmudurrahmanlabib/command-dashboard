@@ -322,6 +322,17 @@ const definitions: WidgetDefinition[] = [
     maxSize: { w: 12, h: 12 },
   },
   {
+    type: "content-schedule",
+    title: "Content schedule",
+    description: "Upcoming posts from the content calendar: the day, title, brand and platforms. On a personal dashboard, every organization's.",
+    resource: null,
+    config: z.object({ days: z.union([z.literal(1), z.literal(7), z.literal(14), z.literal(31)]).default(7) }).strict(),
+    referencedIds: none,
+    defaultSize: { w: 4, h: 6 },
+    minSize: { w: 3, h: 3 },
+    maxSize: { w: 12, h: 12 },
+  },
+  {
     type: "meeting-stats",
     title: "Meeting stats",
     description: "Meetings today, this week and this month, scheduled hours, free time, conflicts, and which calendars they come from.",
@@ -374,7 +385,7 @@ const definitions: WidgetDefinition[] = [
 export const HEALTH_WIDGET_TYPES = ["domain-expiry", "uptime", "issues", "hosting"] as const;
 
 /** Widget types whose data comes from connected services beyond the catalog (metrics, calendars, AI, activity). */
-export const CONNECTED_WIDGET_TYPES = ["metric", "metric-chart", "business-kpis", "activity-feed", "calendar-agenda", "meeting-stats", "ai-usage", "ai-providers", "integration-health"] as const;
+export const CONNECTED_WIDGET_TYPES = ["metric", "metric-chart", "business-kpis", "activity-feed", "calendar-agenda", "content-schedule", "meeting-stats", "ai-usage", "ai-providers", "integration-health"] as const;
 
 export const WIDGETS: ReadonlyMap<string, WidgetDefinition> = new Map(definitions.map((d) => [d.type, d]));
 export const WIDGET_TYPES = definitions.map((d) => d.type) as [string, ...string[]];

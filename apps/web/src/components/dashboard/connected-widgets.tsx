@@ -7,18 +7,18 @@
  */
 import Link from "next/link";
 import { PlugIcon, TriangleAlertIcon } from "lucide-react";
-import type { ActivityView, AiOverview, IntegrationView, Kpi, MeetingAnalytics, MetricWidgetData, UnifiedEvent, Widget, WidgetData } from "@command/core";
+import type { ActivityView, AiOverview, ContentScheduleData, IntegrationView, Kpi, MeetingAnalytics, MetricWidgetData, UnifiedEvent, Widget, WidgetData } from "@command/core";
 import { UsagePanel } from "@/components/ai/ai-panels";
 import { MeetingStatsCard } from "@/components/calendar/meeting-stats";
 import { LineChart } from "@/components/charts/charts";
 import { Chip, ago, type Tone } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
-import { ActivityList, AgendaList } from "@/components/connected/feeds";
+import { ActivityList, AgendaList, ContentScheduleList } from "@/components/connected/feeds";
 import { DEFAULT_KPIS, KPI_CHOICES } from "@command/core/widgets";
 import { KpiTile, deltaTone } from "@/components/kpi/kpi-tile";
 import { formatDelta, formatMetric } from "@/lib/format";
 
-export const CONNECTED_TYPES = new Set(["metric", "metric-chart", "business-kpis", "activity-feed", "calendar-agenda", "meeting-stats", "ai-usage", "ai-providers", "integration-health"]);
+export const CONNECTED_TYPES = new Set(["metric", "metric-chart", "business-kpis", "activity-feed", "calendar-agenda", "content-schedule", "meeting-stats", "ai-usage", "ai-providers", "integration-health"]);
 
 function Card({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
@@ -186,6 +186,14 @@ export function ConnectedWidget({ widget, data, metricLabels }: { widget: Widget
       return (
         <Card title={widget.title || (d.days === 1 ? "Today" : `Next ${d.days} days`)} action={<Link href="/calendar" className="lnk no-drag text-[12.5px]">Calendar</Link>}>
           <AgendaList events={d.events} timeZone={d.timeZone} empty="Nothing scheduled." />
+        </Card>
+      );
+    }
+    case "content-schedule": {
+      const d = extra as ContentScheduleData;
+      return (
+        <Card title={widget.title || (d.days === 1 ? "Posts today" : `Posts, next ${d.days} days`)} action={<Link href="/content" className="lnk no-drag text-[12.5px]">Content</Link>}>
+          <ContentScheduleList data={d} />
         </Card>
       );
     }

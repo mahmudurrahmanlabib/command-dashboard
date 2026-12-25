@@ -1,6 +1,6 @@
 /** Plain labels and helpers shared by server pages and client components (no "use client", so servers can call them). */
 
-export const AI_ACCESS_LABEL: Record<string, string> = { read_write: "Read and propose", read: "Read only", off: "Off" };
+export const AI_ACCESS_LABEL: Record<string, string> = { read_write: "Read and write", read: "Read only", off: "Off" };
 
 /** "Chrome on macOS", "Claude app on macOS", "Script (node)": enough to recognize a device. */
 export function describeDevice(ua: string | null | undefined): { label: string; kind: "desktop" | "phone" | "app" | "script" } {

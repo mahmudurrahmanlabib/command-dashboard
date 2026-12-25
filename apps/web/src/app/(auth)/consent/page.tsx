@@ -69,7 +69,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
             <span className="grid flex-none place-items-center" style={{ width: 22, height: 22, borderRadius: "50%", background: "var(--card2)", color: "var(--muted)" }}>
               <XIcon style={{ width: 13, height: 13 }} strokeWidth={2.4} aria-hidden="true" />
             </span>
-            See credentials, change members or permissions, or approve its own changes. You approve what it proposes, in Review.
+            See credentials, change members or permissions, or approve its own changes. You approve what it proposes, in Review.{commandScopes.includes("content:write") && " Only the content calendar changes without your approval, and you can undo each change there."}
           </p>
         </div>
         <ConsentForm />

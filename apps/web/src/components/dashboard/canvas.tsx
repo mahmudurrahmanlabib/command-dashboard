@@ -546,6 +546,7 @@ function AddWidgetDialog({
   const [chartMetrics, setChartMetrics] = useState<string[]>(["revenue"]);
   const [kpiKeys, setKpiKeys] = useState<string[]>(DEFAULT_KPIS);
   const [days, setDays] = useState(30);
+  const [contentDays, setContentDays] = useState(7);
   const [agendaDays, setAgendaDays] = useState(7);
   const [groups, setGroups] = useState<string[]>([]);
   const [category, setCategory] = useState("");
@@ -576,6 +577,8 @@ function AddWidgetDialog({
         return { type, config: { limit: 10, ...(groups.length ? { groups } : {}), ...product } };
       case "calendar-agenda":
         return { type, config: { days: agendaDays, ...product } };
+      case "content-schedule":
+        return { type, config: { days: contentDays } };
       case "meeting-stats":
         return { type, config: { ...product } };
       case "ai-usage":
@@ -670,6 +673,15 @@ function AddWidgetDialog({
               <Select value={String(agendaDays)} onValueChange={(v) => setAgendaDays(Number(v))}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>{[1, 3, 7, 14].map((d) => <SelectItem key={d} value={String(d)}>{d === 1 ? "Today" : `${d} days`}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          )}
+          {type === "content-schedule" && (
+            <div className="grid gap-2">
+              <Label>Days ahead</Label>
+              <Select value={String(contentDays)} onValueChange={(v) => setContentDays(Number(v))}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{[1, 7, 14, 31].map((d) => <SelectItem key={d} value={String(d)}>{d === 1 ? "Today" : `${d} days`}</SelectItem>)}</SelectContent>
               </Select>
             </div>
           )}

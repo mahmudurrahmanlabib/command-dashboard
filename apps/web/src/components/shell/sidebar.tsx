@@ -14,6 +14,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   FunnelIcon,
+  MegaphoneIcon,
   HouseIcon,
   InboxIcon,
   MenuIcon,
@@ -44,6 +45,7 @@ export type SidebarProps = {
   initialCollapsed: boolean;
   /** Switched off in Settings → Features: hidden from the menu. */
   calendar: boolean;
+  content: boolean;
 };
 
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>; match: (p: string) => boolean; count?: number; hot?: boolean };
@@ -57,6 +59,7 @@ function useNav(props: SidebarProps, orgId: string | null) {
       items: [
         { href: home, label: "Home", icon: HouseIcon, match: (p) => p === "/" || /^\/(o|p|r)\//.test(p) },
         ...(props.calendar ? [{ href: "/calendar", label: "Calendar", icon: CalendarDaysIcon, match: (p: string) => p.startsWith("/calendar") }] : []),
+        ...(props.content ? [{ href: "/content", label: "Content", icon: MegaphoneIcon, match: (p: string) => p.startsWith("/content") }] : []),
         { href: "/ai", label: "AI", icon: BotIcon, match: (p) => p === "/ai" || p.startsWith("/ai/") },
       ],
     },
@@ -99,7 +102,7 @@ function ProposalCard({ pending, onNavigate }: { pending: PendingProposal[]; onN
         <ProviderLogo name="claude" size={36} />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="font-semibold">Connect your AI</span>
-          <span className="text-xs" style={{ color: "var(--muted)" }}>Let Claude or ChatGPT organize this. You approve every change.</span>
+          <span className="text-xs" style={{ color: "var(--muted)" }}>Let Claude or ChatGPT organize this. You approve what it proposes.</span>
         </span>
       </Link>
     );

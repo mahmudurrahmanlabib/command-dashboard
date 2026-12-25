@@ -31,6 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         totalResources: summary.totalResources,
         initialCollapsed: jar.get(SIDEBAR_COOKIE)?.value === "rail",
         calendar: features.features.calendar,
+        content: features.features.content,
       }}
     >
       {children}
