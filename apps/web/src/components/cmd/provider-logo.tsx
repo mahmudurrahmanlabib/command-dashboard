@@ -50,6 +50,9 @@ const ICONS: Record<string, string> = {
   gmail: "gmail",
   slack: "slack",
   "openai-compatible": "chatgpt",
+  namecheap: "namecheap",
+  godaddy: "godaddy",
+  porkbun: "porkbun",
 };
 
 /** The bundled icon path for a provider or assistant name, or null when there's none. */

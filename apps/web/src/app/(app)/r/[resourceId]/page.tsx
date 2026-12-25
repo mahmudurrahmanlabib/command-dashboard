@@ -1,7 +1,8 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, ArrowUpRightIcon, CheckIcon, CircleAlertIcon, FilterIcon, InboxIcon, LayoutDashboardIcon, TriangleAlertIcon } from "lucide-react";
-import { CommandError, getResource, getResourceOverview, type HistoryItem } from "@command/core";
+import { CommandError, accountHoldings, getResource, getResourceOverview, listAccountOptions, type HistoryItem } from "@command/core";
 import { Crumbs, PageBody, PageHeader, ago } from "@/components/cmd/primitives";
 import { ProviderLogo } from "@/components/cmd/provider-logo";
 import { SideCard, Timeline, span, when, type TimelineEntry } from "@/components/catalog/catalog-bits";
@@ -35,6 +36,9 @@ export default async function ResourcePage({ params }: { params: Promise<{ resou
     throw e;
   });
   const { resource: r, organization: org, product, connection } = data;
+  const [accounts, holdings] = await Promise.all([listAccountOptions(db, ctx), r.type === "account" ? accountHoldings(db, ctx, [r.id]) : Promise.resolve({})]);
+  const accountName = (id: string | undefined) => (id ? accounts.find((a) => a.id === id) : undefined);
+  const held = (holdings as Record<string, { registrar: number; dns: number; hosting: number; total: number }>)[r.id];
   const href = safeHref(r.url);
   const status = statusOf(r);
   const provider = providerName(r.provider);
@@ -110,7 +114,7 @@ export default async function ResourcePage({ params }: { params: Promise<{ resou
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
           <MoveButton resource={{ id: r.id, displayName: r.displayName, organizationId: r.organizationId, productId: r.productId }} move={data.move} />
-          {data.canChange && <EditResourceButton id={r.id} name={r.displayName} synced={synced} defaults={formDefaults} />}
+          {data.canChange && <EditResourceButton id={r.id} name={r.displayName} synced={synced} defaults={formDefaults} accounts={accounts} />}
           {data.canChange && <RemoveResourceButton id={r.id} name={r.displayName} synced={synced} dashboards={data.dashboards.length} backHref={back.href} />}
           {href && (
             <a className="pill solid" href={href} target="_blank" rel="noopener noreferrer">
@@ -218,6 +222,61 @@ export default async function ResourcePage({ params }: { params: Promise<{ resou
                 </div>
                 {hasDetails ? (
                   <dl className="dl">
+                    {details.login && (
+                      <>
+                        <dt>Sign-in</dt>
+                        <dd className="flex flex-wrap items-center gap-2">
+                          <span className="mono">{details.login}</span>
+                          <CopyButton text={details.login} label="Copy" className="pill sm" />
+                        </dd>
+                      </>
+                    )}
+                    {details.plan && (
+                      <>
+                        <dt>Plan</dt>
+                        <dd>{details.plan}</dd>
+                      </>
+                    )}
+                    {held && held.total > 0 && (
+                      <>
+                        <dt>Holds</dt>
+                        <dd>
+                          <Link href="/resources/domains" className="lnk">
+                            {[held.registrar ? `${held.registrar} registered` : null, held.dns ? `${held.dns} with DNS here` : null, held.hosting ? `${held.hosting} hosted` : null].filter(Boolean).join(" · ")}
+                          </Link>
+                        </dd>
+                      </>
+                    )}
+                    {(["registrarAccountId", "dnsAccountId", "hostingAccountId"] as const).map((k) => {
+                      const a = accountName(details[k]);
+                      if (!a) return null;
+                      return (
+                        <Fragment key={k}>
+                          <dt>{k === "registrarAccountId" ? "Registered at" : k === "dnsAccountId" ? "DNS hosted at" : "Cloud account"}</dt>
+                          <dd>
+                            <Link href={`/r/${a.id}`} className="lnk">
+                              {a.displayName}
+                            </Link>
+                          </dd>
+                        </Fragment>
+                      );
+                    })}
+                    {details.nameservers?.length ? (
+                      <>
+                        <dt>Name servers</dt>
+                        <dd className="mono flex flex-col">
+                          {details.nameservers.map((n) => (
+                            <span key={n}>{n}</span>
+                          ))}
+                        </dd>
+                      </>
+                    ) : null}
+                    {details.autoRenew !== undefined && (
+                      <>
+                        <dt>Auto-renew</dt>
+                        <dd>{details.autoRenew ? "On" : "Off"}</dd>
+                      </>
+                    )}
                     {details.address && (
                       <>
                         <dt>Address</dt>

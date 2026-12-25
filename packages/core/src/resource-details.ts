@@ -12,6 +12,12 @@ import { z } from "zod";
 /** The key inside `resource.metadata` that holds a person's own details. */
 export const MANUAL_KEY = "manual";
 
+const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+\.?$/;
+const accountRef = z.string().trim().regex(/^res_[A-Za-z0-9]+$/, "Pick a cloud account");
+
+/** The details that point at other resources (cloud accounts). Core checks each one is a visible account. */
+export const ACCOUNT_REF_KEYS = ["registrarAccountId", "dnsAccountId", "hostingAccountId"] as const;
+
 const KEY_MATERIAL = /BEGIN |PRIVATE KEY|^ssh-(rsa|ed25519|dss)\s|^ecdsa-sha2-|AAAA[0-9A-Za-z+/]{24}/;
 
 export const resourceDetailsSchema = z
@@ -33,6 +39,24 @@ export const resourceDetailsSchema = z
     currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Use a three-letter currency code, e.g. USD"),
     tags: z.array(z.string().trim().min(1).max(24)).max(12),
     notes: z.string().trim().max(1000),
+    /** For a cloud account: the email or username it signs in with. Never a password. */
+    login: z
+      .string()
+      .trim()
+      .max(120)
+      .refine((v) => !KEY_MATERIAL.test(v), "Enter the sign-in name, not a key. Command never stores keys"),
+    /** For a cloud account: its plan ("Free", "Enterprise"). */
+    plan: z.string().trim().max(40),
+    /** The cloud account (a resource of type account) a domain is registered at. */
+    registrarAccountId: accountRef,
+    /** The cloud account a domain's DNS is hosted in. */
+    dnsAccountId: accountRef,
+    /** The cloud account a server is billed to. */
+    hostingAccountId: accountRef,
+    /** A domain's name servers, as host names. */
+    nameservers: z.array(z.string().trim().toLowerCase().max(253).regex(HOSTNAME, "Use a host name such as ns1.example.com")).max(8),
+    /** Whether the registration renews by itself. */
+    autoRenew: z.boolean(),
   })
   .partial()
   .strict();
@@ -89,10 +113,17 @@ export function withDetails(metadata: Record<string, unknown> | null | undefined
 
 /**
  * What an AI client may read: provider facts, plus the operating system and
- * tags a person wrote. Addresses, sign-in details, costs and notes stay in Command.
+ * tags, plan, name servers and auto-renew a person wrote. Addresses, sign-in
+ * details (including an account's login), costs, notes and account links stay in Command.
  */
 export function aiSafeMetadata(metadata: Record<string, unknown> | null | undefined): Record<string, unknown> {
-  const { os, tags } = readResourceDetails(metadata);
-  const safe: ResourceDetails = { ...(os ? { os } : {}), ...(tags?.length ? { tags } : {}) };
+  const { os, tags, plan, nameservers, autoRenew } = readResourceDetails(metadata);
+  const safe: ResourceDetails = {
+    ...(os ? { os } : {}),
+    ...(tags?.length ? { tags } : {}),
+    ...(plan ? { plan } : {}),
+    ...(nameservers?.length ? { nameservers } : {}),
+    ...(autoRenew !== undefined ? { autoRenew } : {}),
+  };
   return withDetails(metadata, safe);
 }

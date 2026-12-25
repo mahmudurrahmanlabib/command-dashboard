@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
-import { CommandError, ensureOverviewDashboard, getBusinessProfile, getMonthlyCost, getProduct, listCatalogResources, listManualMetrics } from "@command/core";
+import { CommandError, accountHoldings, ensureOverviewDashboard, getBusinessProfile, getMonthlyCost, getProduct, listAccountOptions, listCatalogResources, listManualMetrics } from "@command/core";
 import { EnterMetricButton, ManualValues } from "@/components/business/business-forms";
 import { AddResourceButton, EditProductButton } from "@/components/catalog/catalog-dialogs";
 import { ProductAppLink } from "@/components/catalog/product-card";
 import { money } from "@/components/catalog/resource-facts";
-import { ResourceTable } from "@/components/catalog/resource-table";
+import { ResourceViews, parseSort } from "@/components/catalog/resource-table";
 import { Crumbs, SectionHead, Stat } from "@/components/cmd/primitives";
 import { DashboardScreen } from "@/components/dashboard/dashboard-screen";
 import { metricChoices } from "@/lib/metric-choices";
@@ -25,8 +25,8 @@ export async function generateMetadata({ params }: { params: Promise<{ productId
  * A product's page: every resource in the product first, then its dashboard
  * (scoped to the product, shaped like any dashboard).
  */
-export default async function ProductPage({ params, searchParams }: { params: Promise<{ productId: string }>; searchParams: Promise<{ range?: string }> }) {
-  const [{ productId }, { range }] = await Promise.all([params, searchParams]);
+export default async function ProductPage({ params, searchParams }: { params: Promise<{ productId: string }>; searchParams: Promise<{ range?: string; sort?: string; dir?: string }> }) {
+  const [{ productId }, { range, sort, dir }] = await Promise.all([params, searchParams]);
   const { ctx, db, orgs } = await getShellData();
   const found = await getProduct(db, ctx, productId).catch((e) => {
     if (e instanceof CommandError && e.code === "not_found") notFound();
@@ -37,12 +37,14 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   if (!org) notFound();
   const dashboardId = await ensureOverviewDashboard(db, ctx, { organizationId: org.id, productId });
   const canWrite = ctx.can("metrics:write", org.id);
-  const [profile, manual, catalog, cost] = await Promise.all([
+  const [profile, manual, catalog, cost, accounts] = await Promise.all([
     getBusinessProfile(db, ctx, org.id),
     canWrite ? listManualMetrics(db, ctx, { organizationId: org.id, productId }) : Promise.resolve(null),
     listCatalogResources(db, ctx, { organizationId: org.id, productId, limit: 500 }),
     getMonthlyCost(db, ctx, { productId }),
+    listAccountOptions(db, ctx),
   ]);
+  const holdings = await accountHoldings(db, ctx, catalog.items.filter((r) => r.type === "account").map((r) => r.id));
   const canOrganize = ctx.can("resource:organize", org.id);
   const missing = resources.filter((r) => r.status === "missing").length;
 
@@ -87,10 +89,10 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <div className="flex flex-wrap items-center gap-2.5">
               <SectionHead id="sec-resources" count={catalog.total || undefined}>Resources</SectionHead>
               <span className="text-[13px]" style={{ color: "var(--muted)" }}>Everything that belongs to {product.name}</span>
-              {canOrganize && <span className="ml-auto"><AddResourceButton organizationId={org.id} productId={product.id} productName={product.name} /></span>}
+              {canOrganize && <span className="ml-auto"><AddResourceButton organizationId={org.id} productId={product.id} productName={product.name} accounts={accounts} /></span>}
             </div>
             {catalog.items.length ? (
-              <ResourceTable resources={catalog.items} caption={`Resources of ${product.name}`} />
+              <ResourceViews resources={catalog.items} label={product.name} headingLevel="h3" accounts={accounts} holdings={holdings} sort={parseSort({ sort, dir })} />
             ) : (
               <p className="m-0 p-6 text-center" style={{ borderRadius: 22, border: "1.5px dashed var(--line2)", color: "var(--muted)" }}>
                 Nothing in {product.name} yet. Add a resource, or move one here from {org.personal ? "your resources" : "the organization's home"} or Unassigned.
