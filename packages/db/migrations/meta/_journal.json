@@ -71,6 +71,13 @@
       "when": 1796150013177,
       "tag": "0009_features_and_product_url",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798232536165,
+      "tag": "0010_content_calendar",
+      "breakpoints": true
     }
   ]
 }

@@ -34,6 +34,9 @@ export const ID_PREFIXES = {
   aiModel: "aim",
   oauthState: "oas",
   dashboardShare: "shr",
+  contentItem: "cnt",
+  contentPost: "cpo",
+  contentVersion: "cvr",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

@@ -21,6 +21,7 @@ export const FEATURES = [
   { key: "sources", label: "Sources", description: "Which connected services are syncing and which need attention." },
   { key: "products", label: "Products", description: "The products of each organization, with links to their apps." },
   { key: "resources", label: "Resources not in a product", description: "Domains, servers and apps of an organization that no product holds." },
+  { key: "content", label: "Content calendar", description: "Posts to make and publish, tasks for each person, and ideas." },
   { key: "calendar", label: "Calendar", description: "Your meetings: the Calendar page, Today on Home, and agenda widgets." },
 ] as const;
 
@@ -141,6 +142,8 @@ export function isWidgetHidden(widget: { type: string; config?: unknown }, featu
   switch (widget.type) {
     case "calendar-agenda":
       return !features.calendar || !features.schedule;
+    case "content-schedule":
+      return !features.content;
     case "meeting-stats":
       return !features.calendar;
     case "activity-feed":

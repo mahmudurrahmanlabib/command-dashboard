@@ -796,3 +796,91 @@ export const dashboardShare = pgTable(
   },
   (t) => [index("dashboard_share_dashboard_idx").on(t.dashboardId)],
 );
+
+/* -------------------------------------------------------------------------- */
+/* Content calendar (ADR-0019)                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One thing on the content calendar: a post to make, a task for someone, or an
+ * idea with no date yet. Days and times are wall-clock values as people wrote
+ * them ("2027-01-03", "18:00"), not instants.
+ */
+export const contentItem = pgTable(
+  "content_item",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** post, task or idea. */
+    type: text("type").notNull().default("post"),
+    title: text("title").notNull(),
+    /** Which brand it's for, as a label. */
+    brand: text("brand"),
+    /** What kind of post: carousel, article, video. */
+    format: text("format"),
+    /** YYYY-MM-DD, or null while it has no day. */
+    date: text("date"),
+    stage: text("stage").notNull().default("todo"),
+    /** Who does it, by name: they don't need to have an account. */
+    assignee: text("assignee"),
+    /** What to make: first line, points, steps, what's needed, a link. */
+    brief: jsonb("brief").$type<Record<string, string>>().notNull().default({}),
+    /** The id it had where it was imported from: importing again skips it. */
+    externalId: text("external_id"),
+    source: actorVia("source").notNull().default("ui"),
+    /** Goes up with every change. A write based on an older one is refused. */
+    revision: integer("revision").notNull().default(1),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("content_item_org_date_idx").on(t.organizationId, t.date),
+    uniqueIndex("content_item_external_uq").on(t.organizationId, t.externalId),
+  ],
+);
+
+/** One platform's version of an item: its text, time and whether it's out. */
+export const contentPost = pgTable(
+  "content_post",
+  {
+    id: text("id").primaryKey(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => contentItem.id, { onDelete: "cascade" }),
+    platform: text("platform").notNull(),
+    /** HH:MM, or null. */
+    time: text("time"),
+    text: text("text").notNull().default(""),
+    /** The picture, video or page to make for it. */
+    media: text("media"),
+    note: text("note"),
+    link: text("link"),
+    /** Whose profile it goes out from, when it isn't the brand's own. */
+    who: text("who"),
+    status: text("status").notNull().default("todo"),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [index("content_post_item_idx").on(t.itemId, t.position)],
+);
+
+/** How an item looked before each change, so any change (an AI client's included) can be undone. */
+export const contentVersion = pgTable(
+  "content_version",
+  {
+    id: text("id").primaryKey(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => contentItem.id, { onDelete: "cascade" }),
+    /** The revision this is a copy of. */
+    revision: integer("revision").notNull(),
+    snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+    /** Who replaced it, and through what. */
+    replacedByUserId: text("replaced_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    replacedVia: actorVia("replaced_via").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("content_version_item_revision_uq").on(t.itemId, t.revision)],
+);

@@ -200,7 +200,8 @@ export default async function ConnectAiPage() {
                   <span className="grid flex-none place-items-center" style={{ width: 22, height: 22, borderRadius: "50%", background: "var(--card2)" }}>
                     <XIcon style={{ width: 13, height: 13 }} strokeWidth={2.4} aria-hidden="true" />
                   </span>
-                  It can never see credentials, change members or permissions, or approve its own proposals.
+                  It can never see credentials, change members or permissions, or approve its own proposals.{" "}
+                  Only the content calendar changes without your approval, and each change there can be undone.
                 </li>
               </ul>
             </section>
