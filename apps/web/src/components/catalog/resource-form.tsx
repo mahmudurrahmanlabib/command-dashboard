@@ -2,7 +2,9 @@
 /**
  * The fields for adding or editing a resource by hand, and the Edit and
  * Remove buttons on a resource's page. A server gets fields for how to reach
- * it; everything gets hosting, cost, tags and notes. Core validates and
+ * it and the cloud account it's billed to; a domain gets its registrar and DNS
+ * accounts, name servers and auto-renew; a cloud account gets its sign-in name
+ * and plan; everything gets hosting, cost, tags and notes. Core validates and
  * decides who may; this only collects the values.
  */
 import { useRouter } from "next/navigation";
@@ -13,6 +15,9 @@ import type { ResourceDetails, UpdateResourceInput } from "@command/core";
 import { deleteResourceAction, updateResourceAction } from "@/app/actions";
 import { TYPE_LABEL } from "@/components/resource-bits";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+
+/** A cloud account to pick for a domain's registrar or DNS, or a server's hosting. */
+export type AccountChoice = { id: string; displayName: string; hostingProvider: string | null };
 
 export type ResourceFormValues = {
   displayName: string;
@@ -31,11 +36,19 @@ const text = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
 /** Read the fields below back out of a submitted form. Empty inputs become absent values. */
 export function readResourceForm(fd: FormData): ResourceFormValues {
   const details: ResourceDetails = {};
-  const put = (key: "address" | "sshUser" | "sshKeyName" | "os" | "currency" | "notes") => {
+  const put = (key: "address" | "sshUser" | "sshKeyName" | "os" | "currency" | "notes" | "login" | "plan" | "registrarAccountId" | "dnsAccountId" | "hostingAccountId") => {
     const v = text(fd, key);
     if (v) details[key] = v;
   };
-  (["address", "sshUser", "sshKeyName", "os", "notes"] as const).forEach(put);
+  (["address", "sshUser", "sshKeyName", "os", "notes", "login", "plan", "registrarAccountId", "dnsAccountId", "hostingAccountId"] as const).forEach(put);
+  const nameservers = text(fd, "nameservers")
+    .split(/[\s,]+/)
+    .map((n) => n.trim().toLowerCase().replace(/\.$/, ""))
+    .filter(Boolean);
+  if (nameservers.length) details.nameservers = nameservers;
+  const renew = text(fd, "autoRenew");
+  if (renew === "on") details.autoRenew = true;
+  else if (renew === "off") details.autoRenew = false;
   const port = Number(text(fd, "sshPort"));
   if (text(fd, "sshPort") && Number.isFinite(port)) details.sshPort = port;
   const cost = Number(text(fd, "cost"));
@@ -64,20 +77,49 @@ export function readResourceForm(fd: FormData): ResourceFormValues {
 const optional = <span style={{ color: "var(--faint)", fontWeight: 400 }}>(optional)</span>;
 const group: React.CSSProperties = { margin: "6px 0 0", fontSize: 12, fontWeight: 500, color: "var(--faint)", textTransform: "uppercase", letterSpacing: ".06em" };
 
+function AccountSelect({ id, name, label, value, accounts, exclude }: { id: string; name: string; label: string; value?: string; accounts: AccountChoice[]; exclude?: string }) {
+  const list = accounts.filter((a) => a.id !== exclude);
+  return (
+    <div className="field">
+      <label htmlFor={id}>
+        {label} {optional}
+      </label>
+      <select id={id} name={name} className="inp" defaultValue={value ?? ""}>
+        <option value="">None</option>
+        {list.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.displayName}
+            {a.hostingProvider && !a.displayName.toLowerCase().includes(a.hostingProvider.toLowerCase()) ? ` (${a.hostingProvider})` : ""}
+          </option>
+        ))}
+      </select>
+      {!list.length && <span style={{ fontSize: 12, color: "var(--faint)" }}>Add a resource of type Cloud account first, then pick it here.</span>}
+    </div>
+  );
+}
+
 export function ResourceFields({
   defaults,
   synced = false,
   namePlaceholder = "e.g. Support server",
+  accounts = [],
+  selfId,
 }: {
   defaults?: Partial<ResourceFormValues>;
   /** A synced resource: the provider owns its name, link, type, hosting and renewal. */
   synced?: boolean;
   namePlaceholder?: string;
+  /** Cloud accounts the person can see, for the registrar, DNS and hosting pickers. */
+  accounts?: AccountChoice[];
+  /** The resource being edited, so it isn't offered as its own account. */
+  selfId?: string;
 }) {
   const id = useId();
   const d = defaults?.details ?? {};
   const [type, setType] = useState(defaults?.type ?? "application");
   const isServer = type === "server";
+  const isDomain = type === "domain";
+  const isAccount = type === "account";
   return (
     <>
       {synced && (
@@ -93,7 +135,7 @@ export function ResourceFields({
         <div className="field">
           <label htmlFor={`${id}-type`}>Type</label>
           <select id={`${id}-type`} name="type" className="inp" value={type} onChange={(e) => setType(e.target.value)} disabled={synced}>
-            {Object.entries(TYPE_LABEL).map(([k, v]) => (
+            {Object.entries(TYPE_LABEL).filter(([k]) => k !== "agent" || type === "agent").map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
               </option>
@@ -137,14 +179,55 @@ export function ResourceFields({
             <input id={`${id}-key`} name="sshKeyName" className="inp" maxLength={80} defaultValue={d.sshKeyName} placeholder="e.g. laptop-2026" autoComplete="off" />
             <span style={{ fontSize: 12, color: "var(--faint)" }}>Only the key’s name. Command never stores keys.</span>
           </div>
+          <AccountSelect id={`${id}-hacct`} name="hostingAccountId" label="Cloud account" value={d.hostingAccountId} accounts={accounts} exclude={selfId} />
+        </>
+      )}
+
+      {isDomain && (
+        <>
+          <p style={group}>Registration and DNS</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <AccountSelect id={`${id}-racct`} name="registrarAccountId" label="Registered at" value={d.registrarAccountId} accounts={accounts} exclude={selfId} />
+            <AccountSelect id={`${id}-dacct`} name="dnsAccountId" label="DNS hosted at" value={d.dnsAccountId} accounts={accounts} exclude={selfId} />
+            <div className="field sm:col-span-2">
+              <label htmlFor={`${id}-ns`}>Name servers {optional}</label>
+              <textarea id={`${id}-ns`} name="nameservers" rows={2} className="inp mono" defaultValue={d.nameservers?.join("\n")} placeholder={"ns1.example.com\nns2.example.com"} style={{ height: "auto", padding: "12px 14px" }} autoCapitalize="none" spellCheck={false} />
+              <span style={{ fontSize: 12, color: "var(--faint)" }}>One per line, or separated by commas.</span>
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-auto`}>Auto-renew {optional}</label>
+              <select id={`${id}-auto`} name="autoRenew" className="inp" defaultValue={d.autoRenew === true ? "on" : d.autoRenew === false ? "off" : ""}>
+                <option value="">Not recorded</option>
+                <option value="on">On</option>
+                <option value="off">Off</option>
+              </select>
+            </div>
+          </div>
+        </>
+      )}
+
+      {isAccount && (
+        <>
+          <p style={group}>Sign-in</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="field">
+              <label htmlFor={`${id}-login`}>Email or username {optional}</label>
+              <input id={`${id}-login`} name="login" className="inp mono" maxLength={120} defaultValue={d.login} placeholder="you@example.com" autoComplete="off" autoCapitalize="none" spellCheck={false} />
+              <span style={{ fontSize: 12, color: "var(--faint)" }}>Never a password. Not shared with AI assistants.</span>
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-plan`}>Plan {optional}</label>
+              <input id={`${id}-plan`} name="plan" className="inp" maxLength={40} defaultValue={d.plan} placeholder="Free" autoComplete="off" />
+            </div>
+          </div>
         </>
       )}
 
       <p style={group}>Hosting and cost</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="field">
-          <label htmlFor={`${id}-prov`}>Provider {optional}</label>
-          <input id={`${id}-prov`} name="hostingProvider" className="inp" maxLength={80} defaultValue={defaults?.hostingProvider} placeholder="Azure" autoComplete="off" disabled={synced} />
+          <label htmlFor={`${id}-prov`}>{isDomain ? "Registrar" : "Provider"} {optional}</label>
+          <input id={`${id}-prov`} name="hostingProvider" className="inp" maxLength={80} defaultValue={defaults?.hostingProvider} placeholder={isDomain ? "Cloudflare Registrar" : isAccount ? "Cloudflare" : "Azure"} autoComplete="off" disabled={synced} />
         </div>
         <div className="field">
           <label htmlFor={`${id}-region`}>Region {optional}</label>
@@ -162,7 +245,7 @@ export function ResourceFields({
           </div>
         </div>
         <div className="field">
-          <label htmlFor={`${id}-renew`}>Renews on {optional}</label>
+          <label htmlFor={`${id}-renew`}>{isDomain ? "Expires on" : "Renews on"} {optional}</label>
           <input id={`${id}-renew`} name="expiresAt" className="inp" type="date" defaultValue={defaults?.expiresAt} disabled={synced} />
         </div>
       </div>
@@ -197,7 +280,7 @@ function Head({ title, children }: { title: string; children: React.ReactNode })
 }
 
 /** "Edit details" on a resource's page. */
-export function EditResourceButton({ id, name, synced, defaults }: { id: string; name: string; synced: boolean; defaults: ResourceFormValues }) {
+export function EditResourceButton({ id, name, synced, defaults, accounts }: { id: string; name: string; synced: boolean; defaults: ResourceFormValues; accounts?: AccountChoice[] }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -226,7 +309,7 @@ export function EditResourceButton({ id, name, synced, defaults }: { id: string;
             });
           }}
         >
-          <ResourceFields defaults={defaults} synced={synced} />
+          <ResourceFields defaults={defaults} synced={synced} accounts={accounts} selfId={id} />
           <div className="flex flex-wrap justify-end gap-2 pt-1">
             <button type="button" className="pill" onClick={() => setOpen(false)}>
               Cancel

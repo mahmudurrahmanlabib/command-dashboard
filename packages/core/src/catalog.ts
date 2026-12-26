@@ -12,6 +12,7 @@ import { recordAudit } from "./audit";
 import { CommandError, notFound } from "./errors";
 import { listOrganizations } from "./orgs";
 import { RULE_FACTS_HELP, ruleMatchSchema } from "./rules";
+import { assertAccountRefs } from "./accounts";
 import { cleanDetails, resourceDetailsSchema, withDetails } from "./resource-details";
 import { slugify } from "./util";
 import { RESOURCE_TYPES } from "./widgets";
@@ -175,6 +176,8 @@ export async function createResource(db: Tx, ctx: AuthContext, input: z.input<ty
     const [p] = await db.select({ organizationId: schema.product.organizationId }).from(schema.product).where(eq(schema.product.id, data.productId));
     if (!p || p.organizationId !== data.organizationId) throw notFound("Product");
   }
+  const details = cleanDetails(data.details);
+  await assertAccountRefs(db, ctx, details);
   const id = newId("resource");
   await db.insert(r).values({
     id,
@@ -185,7 +188,7 @@ export async function createResource(db: Tx, ctx: AuthContext, input: z.input<ty
     hostingProvider: data.hostingProvider || null,
     hostingRegion: data.hostingRegion || null,
     expiresAt: data.expiresAt ? new Date(`${data.expiresAt}T00:00:00Z`) : null,
-    metadata: withDetails({}, cleanDetails(data.details)),
+    metadata: withDetails({}, details),
     source: "manual",
     organizationId: data.organizationId,
     productId: data.productId ?? null,

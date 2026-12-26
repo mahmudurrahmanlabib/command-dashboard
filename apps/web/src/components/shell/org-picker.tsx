@@ -4,7 +4,7 @@
  * one organization. Picking one opens its home; the choice is where "Home"
  * leads until you pick another. Nothing else changes it.
  */
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ChevronsUpDownIcon, LayersIcon } from "lucide-react";
 import { EntityLogo } from "@/components/logo";
 import { PersonalMark } from "@/components/shell/personal-mark";
@@ -31,11 +31,17 @@ function OrgMark({ org, size }: { org: ShellOrg; size: number }) {
 
 export function OrgPicker({ orgs }: { orgs: PickerOrg[] }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { orgId, setOrgId } = useOrgScope();
   const current = orgs.find((o) => o.id === orgId) ?? null;
   const go = (org: PickerOrg | null) => {
     setOrgId(org?.id ?? null, true);
-    router.push(org ? `/o/${org.id}` : "/");
+    // The resource views follow the picked organization: stay and reload.
+    if (pathname.startsWith("/resources")) {
+      router.replace(pathname);
+      router.refresh();
+    }
+    else router.push(org ? `/o/${org.id}` : "/");
   };
   const mine = orgs.find((o) => o.personal) ?? null;
   const teams = orgs.filter((o) => !o.personal);

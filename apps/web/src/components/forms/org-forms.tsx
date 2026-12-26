@@ -8,7 +8,7 @@ import { useState, useTransition } from "react";
 import { useOrgScope } from "@/components/shell/org-scope";
 import { LayoutDashboardIcon, PackagePlusIcon, PlusIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
-import { ResourceFields, readResourceForm } from "@/components/catalog/resource-form";
+import { ResourceFields, readResourceForm, type AccountChoice } from "@/components/catalog/resource-form";
 import { createDashboardAction, createProductAction, createResourceAction } from "@/app/actions";
 import { TYPE_LABEL } from "@/components/dashboard/resource-type";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -94,7 +94,7 @@ export function CreateProductButton({ organizationId, style = "pill" }: { organi
   );
 }
 
-export function AddResourceButton({ organizationId, products, style = "pill" }: { organizationId: string; products: { id: string; name: string }[]; style?: TriggerStyle }) {
+export function AddResourceButton({ organizationId, products, style = "pill", accounts }: { organizationId: string; products: { id: string; name: string }[]; style?: TriggerStyle; accounts?: AccountChoice[] }) {
   const [open, setOpen] = useState(false);
   const [productId, setProductId] = useState<string>("none");
   const { pending, run } = useAction();
@@ -111,7 +111,7 @@ export function AddResourceButton({ organizationId, products, style = "pill" }: 
             )
           }
         >
-          <ResourceFields namePlaceholder="e.g. AtlasAgents Console" />
+          <ResourceFields namePlaceholder="e.g. AtlasAgents Console" accounts={accounts} />
           <Field label="Product">
             <Select value={productId} onValueChange={setProductId}>
               <SelectTrigger className="w-full" aria-label="Product"><SelectValue /></SelectTrigger>
